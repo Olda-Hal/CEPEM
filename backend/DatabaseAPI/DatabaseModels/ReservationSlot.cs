@@ -32,6 +32,14 @@ public class ReservationSlot
     [ForeignKey(nameof(ExaminationTypeId))]
     public ExaminationType? ExaminationType { get; set; }
 
+    /// <summary>
+    /// Examination types that may be booked into this slot. Empty means the
+    /// slot accepts any examination type (legacy slots and unrestricted slots).
+    /// This is independent of <see cref="ExaminationTypeId"/>, which records
+    /// the type chosen for the current booking.
+    /// </summary>
+    public ICollection<ExaminationType> AllowedExaminationTypes { get; set; } = new List<ExaminationType>();
+
     [Required]
     public DateTime StartDateTime { get; set; }
 

@@ -164,6 +164,11 @@ public class ExaminationTypesController : ControllerBase
             if (hasReservations)
                 return BadRequest("Cannot delete examination type that has reservations");
 
+            var usedBySlots = await _context.ReservationSlotExaminationTypes
+                .AnyAsync(link => link.ExaminationTypeId == id);
+            if (usedBySlots)
+                return BadRequest("Cannot delete examination type that is allowed on reservation slots");
+
             _context.ExaminationTypes.Remove(type);
             await _context.SaveChangesAsync();
 

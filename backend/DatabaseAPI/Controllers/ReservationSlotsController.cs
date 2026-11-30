@@ -2,6 +2,7 @@ using DatabaseAPI.APIModels;
 using DatabaseAPI.Data;
 using DatabaseAPI.DatabaseModels;
 using DatabaseAPI.Services;
+using DatabaseAPI.Utils;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,32 +16,32 @@ public class ReservationSlotsController : ControllerBase
     private readonly ILogger<ReservationSlotsController> _logger;
     private readonly IActorCountryContextService _actorCountryContextService;
     private readonly IEmployeeScopeService _employeeScopeService;
-    private readonly IPersonMatchingService _personMatchingService;
     private readonly IVisitService _visitService;
     private readonly IIntakeFormLinkService _intakeFormLinkService;
     private readonly IEmailService _emailService;
     private readonly ICommunicationTemplateService _templateService;
+    private readonly IReservationSlotBookingService _bookingService;
 
     public ReservationSlotsController(
         DatabaseContext context,
         ILogger<ReservationSlotsController> logger,
         IActorCountryContextService actorCountryContextService,
         IEmployeeScopeService employeeScopeService,
-        IPersonMatchingService personMatchingService,
         IVisitService visitService,
         IIntakeFormLinkService intakeFormLinkService,
         IEmailService emailService,
-        ICommunicationTemplateService templateService)
+        ICommunicationTemplateService templateService,
+        IReservationSlotBookingService bookingService)
     {
         _context = context;
         _logger = logger;
         _actorCountryContextService = actorCountryContextService;
         _employeeScopeService = employeeScopeService;
-        _personMatchingService = personMatchingService;
         _visitService = visitService;
         _intakeFormLinkService = intakeFormLinkService;
         _emailService = emailService;
         _templateService = templateService;
+        _bookingService = bookingService;
     }
 
     private sealed record ReservationCommunication(
@@ -112,11 +113,15 @@ public class ReservationSlotsController : ControllerBase
                     .FirstOrDefaultAsync()
                 : null;
 
+            // Templates show the patient's local wall-clock time; slot times
+            // are stored in UTC.
+            var localStart = SlotTime.ToLocal(communication.StartDateTime, communication.CountryCode);
+
             var body = _templateService.Render(template.Body, new Dictionary<string, string?>
             {
                 ["patientName"] = patientName,
-                ["date"] = communication.StartDateTime.ToString("dd.MM.yyyy"),
-                ["time"] = communication.StartDateTime.ToString("HH:mm"),
+                ["date"] = localStart.ToString("dd.MM.yyyy"),
+                ["time"] = localStart.ToString("HH:mm"),
                 ["clinic"] = hospital?.Name,
                 ["doctor"] = doctorName
             });
@@ -172,7 +177,8 @@ public class ReservationSlotsController : ControllerBase
         int hospitalId,
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
-        [FromQuery] string? status)
+        [FromQuery] string? status,
+        [FromQuery] string? language = "en")
     {
         try
         {
@@ -181,16 +187,20 @@ public class ReservationSlotsController : ControllerBase
                 return StatusCode(403, "K tomuto centru nemáte přístup.");
             }
 
+            var fromUtc = SlotTime.AsUtc(from);
+            var toUtc = SlotTime.AsUtc(to);
+
             IQueryable<ReservationSlot> query = _context.ReservationSlots
                 .AsNoTracking()
                 .Where(slot => slot.HospitalId == hospitalId)
-                .IncludeSlotDetails();
+                .IncludeSlotDetails()
+                .AsSplitQuery();
 
-            if (from.HasValue)
-                query = query.Where(slot => slot.StartDateTime >= from.Value);
+            if (fromUtc.HasValue)
+                query = query.Where(slot => slot.StartDateTime >= fromUtc.Value);
 
-            if (to.HasValue)
-                query = query.Where(slot => slot.EndDateTime <= to.Value);
+            if (toUtc.HasValue)
+                query = query.Where(slot => slot.EndDateTime <= toUtc.Value);
 
             if (!string.IsNullOrWhiteSpace(status))
             {
@@ -202,7 +212,7 @@ public class ReservationSlotsController : ControllerBase
                 .OrderBy(slot => slot.StartDateTime)
                 .ToListAsync();
 
-            return Ok(slots.Select(MapToDto).ToList());
+            return Ok(slots.Select(slot => MapToDto(slot, language)).ToList());
         }
         catch (Exception ex)
         {
@@ -244,18 +254,31 @@ public class ReservationSlotsController : ControllerBase
 
             foreach (var slotRequest in request.Slots)
             {
-                if (slotRequest.StartDateTime >= slotRequest.EndDateTime)
+                var startUtc = SlotTime.AsUtc(slotRequest.StartDateTime);
+                var endUtc = SlotTime.AsUtc(slotRequest.EndDateTime);
+
+                if (startUtc >= endUtc)
                     return BadRequest("Start time must be before end time");
+
+                var status = ParseSlotStatus(slotRequest.Status);
+                if (status is SlotStatus.Blocked or SlotStatus.Reserved)
+                    return BadRequest("New slots can only be created as available or unavailable");
+
+                var allowedTypes = await ResolveAllowedExaminationTypesAsync(
+                    request.HospitalId,
+                    slotRequest.AllowedExaminationTypeIds ?? request.AllowedExaminationTypeIds);
+                if (allowedTypes.Error != null)
+                    return BadRequest(allowedTypes.Error);
 
                 var conflict = await _context.ReservationSlots.AnyAsync(slot =>
                     slot.HospitalId == request.HospitalId &&
                     slot.Status != SlotStatus.Unavailable &&
-                    slot.StartDateTime < slotRequest.EndDateTime &&
-                    slot.EndDateTime > slotRequest.StartDateTime);
+                    slot.StartDateTime < endUtc &&
+                    slot.EndDateTime > startUtc);
 
                 var pendingConflict = pendingSlots.Any(slot =>
-                    slot.StartDateTime < slotRequest.EndDateTime &&
-                    slot.EndDateTime > slotRequest.StartDateTime);
+                    slot.StartDateTime < endUtc &&
+                    slot.EndDateTime > startUtc);
 
                 if (conflict || pendingConflict)
                     return BadRequest("Time slot overlaps with an existing slot");
@@ -263,23 +286,33 @@ public class ReservationSlotsController : ControllerBase
                 var slot = new ReservationSlot
                 {
                     HospitalId = request.HospitalId,
-                    StartDateTime = slotRequest.StartDateTime,
-                    EndDateTime = slotRequest.EndDateTime,
+                    StartDateTime = startUtc,
+                    EndDateTime = endUtc,
                     PublicNote = slotRequest.PublicNote,
                     InternalNote = slotRequest.InternalNote,
                     CountryCode = actorCountryCode,
-                    Status = ParseSlotStatus(slotRequest.Status)
+                    Status = status,
+                    AllowedExaminationTypes = allowedTypes.Types.ToList()
                 };
 
                 _context.ReservationSlots.Add(slot);
                 createdSlots.Add(slot);
-                pendingSlots.Add((slotRequest.StartDateTime, slotRequest.EndDateTime));
+                pendingSlots.Add((startUtc, endUtc));
             }
 
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            return Ok(createdSlots.Select(MapToDto).ToList());
+            var createdIds = createdSlots.Select(slot => slot.Id).ToList();
+            var savedSlots = await _context.ReservationSlots
+                .AsNoTracking()
+                .Where(slot => createdIds.Contains(slot.Id))
+                .IncludeSlotDetails()
+                .AsSplitQuery()
+                .OrderBy(slot => slot.StartDateTime)
+                .ToListAsync();
+
+            return Ok(savedSlots.Select(slot => MapToDto(slot, request.Language)).ToList());
         }
         catch (MySqlConnector.MySqlException ex) when (ex.ErrorCode == MySqlConnector.MySqlErrorCode.LockDeadlock || ex.ErrorCode == MySqlConnector.MySqlErrorCode.LockWaitTimeout)
         {
@@ -305,24 +338,34 @@ public class ReservationSlotsController : ControllerBase
             }
 
             var actorCountryCode = await _actorCountryContextService.GetActorCountryCodeAsync();
-            var sourceDayStart = request.SourceDate.Date;
-            var sourceDayEnd = sourceDayStart.AddDays(1);
-            var targetDayStart = request.TargetDate.Date;
-            var targetDayEnd = targetDayStart.AddDays(1);
+            var sourceDate = DateOnly.FromDateTime(request.SourceDate);
+            var targetDate = DateOnly.FromDateTime(request.TargetDate);
 
-            if (sourceDayStart == targetDayStart)
+            if (sourceDate == targetDate)
                 return BadRequest("Source day and target day must be different");
 
-            var hospitalExists = await _context.Hospitals.AnyAsync(h => h.Id == hospitalId && h.Active == true);
-            if (!hospitalExists)
+            var hospitalScopeId = await _context.Hospitals
+                .Where(h => h.Id == hospitalId && h.Active == true)
+                .Select(h => (int?)h.CountryScopeId)
+                .FirstOrDefaultAsync();
+            if (!hospitalScopeId.HasValue)
                 return NotFound("Hospital not found");
+
+            // Day windows are calendar days at the centre, not UTC days.
+            var countryCode = CountryScopeMapper.ToCountryCode(hospitalScopeId.Value) ?? actorCountryCode;
+            var sourceDayStart = SlotTime.LocalDayStartUtc(sourceDate, countryCode);
+            var sourceDayEnd = SlotTime.LocalDayEndUtc(sourceDate, countryCode);
+            var targetDayStart = SlotTime.LocalDayStartUtc(targetDate, countryCode);
+            var targetDayEnd = SlotTime.LocalDayEndUtc(targetDate, countryCode);
 
             var sourceSlots = await _context.ReservationSlots
                 .Where(slot =>
                     slot.HospitalId == hospitalId &&
                     slot.StartDateTime >= sourceDayStart &&
                     slot.StartDateTime < sourceDayEnd)
+                .Include(slot => slot.AllowedExaminationTypes)
                 .OrderBy(slot => slot.StartDateTime)
+                .AsSplitQuery()
                 .ToListAsync();
 
             if (sourceSlots.Count == 0)
@@ -336,20 +379,28 @@ public class ReservationSlotsController : ControllerBase
             if (targetDayHasSlots)
                 return BadRequest("Target day already contains reservation slots");
 
-            var dayOffset = targetDayStart - sourceDayStart;
+            var dayDifference = targetDate.DayNumber - sourceDate.DayNumber;
             var copiedSlots = new List<ReservationSlot>();
 
             foreach (var sourceSlot in sourceSlots)
             {
+                // Shift the local wall clock (not the UTC instant) so copied
+                // slots keep their time across DST transitions.
+                var sourceLocalStart = SlotTime.ToLocal(sourceSlot.StartDateTime, countryCode);
+                var targetLocalStart = sourceLocalStart.AddDays(dayDifference);
+                var targetStartUtc = SlotTime.LocalToUtc(targetLocalStart, countryCode);
+                var duration = sourceSlot.EndDateTime - sourceSlot.StartDateTime;
+
                 var copiedSlot = new ReservationSlot
                 {
                     HospitalId = hospitalId,
-                    StartDateTime = sourceSlot.StartDateTime.Add(dayOffset),
-                    EndDateTime = sourceSlot.EndDateTime.Add(dayOffset),
+                    StartDateTime = targetStartUtc,
+                    EndDateTime = targetStartUtc.Add(duration),
                     PublicNote = sourceSlot.PublicNote,
                     InternalNote = sourceSlot.InternalNote,
                     CountryCode = actorCountryCode,
-                    Status = ResolveCopiedStatus(sourceSlot.Status, request.PreserveStatus)
+                    Status = ResolveCopiedStatus(sourceSlot.Status, request.PreserveStatus),
+                    AllowedExaminationTypes = sourceSlot.AllowedExaminationTypes.ToList()
                 };
 
                 copiedSlots.Add(copiedSlot);
@@ -360,12 +411,14 @@ public class ReservationSlotsController : ControllerBase
 
             var copiedSlotIds = copiedSlots.Select(slot => slot.Id).ToList();
             var createdSlots = await _context.ReservationSlots
+                .AsNoTracking()
                 .Where(slot => copiedSlotIds.Contains(slot.Id))
                 .IncludeSlotDetails()
+                .AsSplitQuery()
                 .OrderBy(slot => slot.StartDateTime)
                 .ToListAsync();
 
-            return Ok(createdSlots.Select(MapToDto).ToList());
+            return Ok(createdSlots.Select(slot => MapToDto(slot, request.Language)).ToList());
         }
         catch (Exception ex)
         {
@@ -389,8 +442,8 @@ public class ReservationSlotsController : ControllerBase
             if (!await CanAccessHospitalAsync(slot.HospitalId))
                 return StatusCode(403, "K tomuto slotu nemáte přístup.");
 
-            var newStart = request.StartDateTime ?? slot.StartDateTime;
-            var newEnd = request.EndDateTime ?? slot.EndDateTime;
+            var newStart = SlotTime.AsUtc(request.StartDateTime) ?? SlotTime.AsUtc(slot.StartDateTime);
+            var newEnd = SlotTime.AsUtc(request.EndDateTime) ?? SlotTime.AsUtc(slot.EndDateTime);
             if (newStart >= newEnd)
                 return BadRequest("Start time must be before end time");
 
@@ -439,6 +492,20 @@ public class ReservationSlotsController : ControllerBase
             if (request.InternalNote != null)
                 slot.InternalNote = string.IsNullOrWhiteSpace(request.InternalNote) ? null : request.InternalNote.Trim();
 
+            if (request.AllowedExaminationTypeIds != null)
+            {
+                var allowedTypes = await ResolveAllowedExaminationTypesAsync(
+                    slot.HospitalId, request.AllowedExaminationTypeIds);
+                if (allowedTypes.Error != null)
+                    return BadRequest(allowedTypes.Error);
+
+                slot.AllowedExaminationTypes.Clear();
+                foreach (var type in allowedTypes.Types)
+                {
+                    slot.AllowedExaminationTypes.Add(type);
+                }
+            }
+
             var cancellation = newStatus == SlotStatus.Available ? CaptureCommunication(slot) : null;
 
             if (newStatus is SlotStatus.Available or SlotStatus.Unavailable)
@@ -486,7 +553,7 @@ public class ReservationSlotsController : ControllerBase
                 }
             }
 
-            return Ok(MapToDto(slot));
+            return Ok(MapToDto(slot, request.Language));
         }
         catch (Exception ex)
         {
@@ -585,115 +652,46 @@ public class ReservationSlotsController : ControllerBase
     {
         try
         {
-            var slot = await _context.ReservationSlots
-                .IncludeSlotDetails()
-                .FirstOrDefaultAsync(s => s.Id == id);
+            var hospitalId = await _context.ReservationSlots
+                .AsNoTracking()
+                .Where(s => s.Id == id)
+                .Select(s => (int?)s.HospitalId)
+                .FirstOrDefaultAsync();
 
-            if (slot == null)
+            if (!hospitalId.HasValue)
                 return NotFound("Reservation slot not found");
 
-            if (!await CanAccessHospitalAsync(slot.HospitalId))
+            if (!await CanAccessHospitalAsync(hospitalId.Value))
                 return StatusCode(403, "K tomuto slotu nemáte přístup.");
 
-            if (slot.Status != SlotStatus.Available)
-                return BadRequest("Only available slots can be blocked");
+            var person = request.NewPerson == null
+                ? null
+                : new BookingPersonInput(
+                    request.NewPerson.FirstName,
+                    request.NewPerson.LastName,
+                    request.NewPerson.Email,
+                    request.NewPerson.PhoneNumber);
 
-            var personId = request.PersonId;
+            var outcome = await _bookingService.BookAsync(
+                new BookingRequest(id, request.ExaminationTypeId, request.PersonId, person),
+                allowExistingPerson: true,
+                requireFuture: false,
+                countryCode: await _actorCountryContextService.GetActorCountryCodeAsync());
 
-            if (request.NewPerson != null)
+            ActionResult<ReservationSlotDto> result = outcome.Kind switch
             {
-                if (string.IsNullOrWhiteSpace(request.NewPerson.FirstName) || string.IsNullOrWhiteSpace(request.NewPerson.LastName))
-                    return BadRequest("New person first name and last name are required");
+                BookingOutcomeKind.Success => Ok(MapToDto(outcome.Slot!, request.Language)),
+                BookingOutcomeKind.SlotNotFound => NotFound("Reservation slot not found"),
+                BookingOutcomeKind.NotAvailable => BadRequest("Only available slots can be blocked"),
+                BookingOutcomeKind.TypeNotFound => NotFound("Examination type not found"),
+                BookingOutcomeKind.TypeNotAllowed => BadRequest("Vybrané vyšetření není pro tento slot povoleno."),
+                BookingOutcomeKind.PersonRequired => BadRequest("personId is required when newPerson is not provided"),
+                BookingOutcomeKind.PersonNotFound => NotFound("Person not found"),
+                BookingOutcomeKind.InvalidPerson => BadRequest("New person first name and last name are required"),
+                _ => Conflict(outcome.Error ?? "Slot was just booked by someone else")
+            };
 
-                // Public bookings carry a name, e-mail and phone. Reuse the
-                // existing person only when BOTH contacts match exactly one
-                // person; ambiguous or partial matches fall back to a new record.
-                var matchedPerson = await _personMatchingService.FindUniquePersonByContactsAsync(
-                    request.NewPerson.Email, request.NewPerson.PhoneNumber);
-                if (matchedPerson != null)
-                {
-                    personId = matchedPerson.Id;
-                }
-                else
-                {
-                    var uid = $"res-{Guid.NewGuid():N}";
-                    while (await _context.Persons.AnyAsync(p => p.UID == uid))
-                    {
-                        uid = $"res-{Guid.NewGuid():N}";
-                    }
-
-                    var person = new Person
-                    {
-                        FirstName = request.NewPerson.FirstName.Trim(),
-                        LastName = request.NewPerson.LastName.Trim(),
-                        Gender = "Unknown",
-                        CountryCode = await _actorCountryContextService.GetActorCountryCodeAsync(),
-                        UID = uid,
-                        Active = true
-                    };
-
-                    _context.Persons.Add(person);
-                    await _context.SaveChangesAsync();
-
-                    if (!string.IsNullOrWhiteSpace(request.NewPerson.PhoneNumber) || !string.IsNullOrWhiteSpace(request.NewPerson.Email))
-                    {
-                        var contact = new Contact();
-                        _context.Contacts.Add(contact);
-                        await _context.SaveChangesAsync();
-
-                        _context.ContactToObjects.Add(new ContactToObject
-                        {
-                            ContactId = contact.Id,
-                            ObjectId = person.Id,
-                            ObjectType = ContactObjectType.Person,
-                            PersonId = person.Id
-                        });
-
-                        if (!string.IsNullOrWhiteSpace(request.NewPerson.PhoneNumber))
-                        {
-                            _context.ContactPhoneNumbers.Add(new ContactPhoneNumber
-                            {
-                                ContactId = contact.Id,
-                                PhoneNumber = request.NewPerson.PhoneNumber.Trim()
-                            });
-                        }
-
-                        if (!string.IsNullOrWhiteSpace(request.NewPerson.Email))
-                        {
-                            _context.ContactEmails.Add(new ContactEmail
-                            {
-                                ContactId = contact.Id,
-                                Email = request.NewPerson.Email.Trim()
-                            });
-                        }
-
-                        await _context.SaveChangesAsync();
-                    }
-
-                    personId = person.Id;
-                }
-            }
-
-            if (!personId.HasValue)
-                return BadRequest("personId is required when newPerson is not provided");
-
-            var personExists = await _context.Persons.AnyAsync(p => p.Id == personId.Value);
-            if (!personExists)
-                return NotFound("Person not found");
-
-            var typeExists = await _context.ExaminationTypes.AnyAsync(et => et.Id == request.ExaminationTypeId);
-            if (!typeExists)
-                return NotFound("Examination type not found");
-
-            slot.PersonId = personId.Value;
-            slot.ExaminationTypeId = request.ExaminationTypeId;
-            slot.Status = SlotStatus.Blocked;
-            slot.IntakeReminderSentAtUtc = null;
-            slot.UpdatedAt = DateTime.UtcNow;
-
-            await _context.SaveChangesAsync();
-
-            return Ok(MapToDto(slot));
+            return result;
         }
         catch (Exception ex)
         {
@@ -876,7 +874,7 @@ public class ReservationSlotsController : ControllerBase
         await _context.SaveChangesAsync();
     }
 
-    private static ReservationSlotDto MapToDto(ReservationSlot slot)
+    private static ReservationSlotDto MapToDto(ReservationSlot slot, string? language = null)
     {
         return new ReservationSlotDto
         {
@@ -892,14 +890,23 @@ public class ReservationSlotsController : ControllerBase
                 ? $"{slot.Person.FirstName} {slot.Person.LastName}".Trim()
                 : null,
             ExaminationTypeId = slot.ExaminationTypeId,
-            ExaminationTypeName = slot.ExaminationType?.NameTranslation?.EN,
-            StartDateTime = slot.StartDateTime,
-            EndDateTime = slot.EndDateTime,
+            ExaminationTypeName = TranslationSelector.Pick(slot.ExaminationType?.NameTranslation, language),
+            AllowedExaminationTypes = slot.AllowedExaminationTypes
+                .Select(type => new ExaminationTypeOptionDto
+                {
+                    Id = type.Id,
+                    Name = TranslationSelector.Pick(type.NameTranslation, language) ?? $"#{type.Id}"
+                })
+                .OrderBy(type => type.Name)
+                .ToList(),
+            AllowsAnyExaminationType = !slot.AllowedExaminationTypes.Any(),
+            StartDateTime = SlotTime.AsUtc(slot.StartDateTime),
+            EndDateTime = SlotTime.AsUtc(slot.EndDateTime),
             PublicNote = slot.PublicNote,
             InternalNote = slot.InternalNote,
             Status = slot.Status.ToString(),
-            CreatedAt = slot.CreatedAt,
-            UpdatedAt = slot.UpdatedAt
+            CreatedAt = SlotTime.AsUtc(slot.CreatedAt),
+            UpdatedAt = SlotTime.AsUtc(slot.UpdatedAt)
         };
     }
 
@@ -931,12 +938,64 @@ public class ReservationSlotsController : ControllerBase
             _ => SlotStatus.Available
         };
     }
+
+    private sealed record AllowedTypesResult(IReadOnlyList<ExaminationType> Types, string? Error);
+
+    /// <summary>
+    /// Loads and validates the examination types a slot may offer. An empty
+    /// selection means "any type". When the centre has its own type list, the
+    /// slot may only narrow it, never extend it.
+    /// </summary>
+    private async Task<AllowedTypesResult> ResolveAllowedExaminationTypesAsync(
+        int hospitalId, IReadOnlyList<int>? ids)
+    {
+        if (ids == null || ids.Count == 0)
+        {
+            return new AllowedTypesResult(Array.Empty<ExaminationType>(), null);
+        }
+
+        var distinctIds = ids.Where(id => id > 0).Distinct().ToList();
+        if (distinctIds.Count == 0)
+        {
+            return new AllowedTypesResult(Array.Empty<ExaminationType>(), null);
+        }
+
+        var types = await _context.ExaminationTypes
+            .Where(type => distinctIds.Contains(type.Id))
+            .ToListAsync();
+
+        if (types.Count != distinctIds.Count)
+        {
+            return new AllowedTypesResult(
+                Array.Empty<ExaminationType>(),
+                "Některý z vybraných typů vyšetření neexistuje.");
+        }
+
+        var configuredIds = await _context.HospitalExaminationTypes
+            .Where(link => link.HospitalId == hospitalId)
+            .Select(link => link.ExaminationTypeId)
+            .ToListAsync();
+
+        if (configuredIds.Count > 0 && distinctIds.Any(id => !configuredIds.Contains(id)))
+        {
+            return new AllowedTypesResult(
+                Array.Empty<ExaminationType>(),
+                "Vybraný typ vyšetření není pro toto centrum povolený.");
+        }
+
+        return new AllowedTypesResult(types, null);
+    }
 }
 
 public class CreateReservationSlotsRequest
 {
     public int HospitalId { get; set; }
     public List<CreateReservationSlotItemRequest> Slots { get; set; } = new();
+
+    /// <summary>Allowed examination types applied to every slot unless a slot overrides them.</summary>
+    public List<int>? AllowedExaminationTypeIds { get; set; }
+
+    public string? Language { get; set; } = "en";
 }
 
 public class CreateReservationSlotItemRequest
@@ -946,6 +1005,9 @@ public class CreateReservationSlotItemRequest
     public string? PublicNote { get; set; }
     public string? InternalNote { get; set; }
     public string? Status { get; set; }
+
+    /// <summary>Per-slot override; empty list means "any type".</summary>
+    public List<int>? AllowedExaminationTypeIds { get; set; }
 }
 
 public class UpdateReservationSlotRequest
@@ -955,6 +1017,11 @@ public class UpdateReservationSlotRequest
     public string? PublicNote { get; set; }
     public string? InternalNote { get; set; }
     public string? Status { get; set; }
+
+    /// <summary>Null keeps the current set; an empty list clears it to "any type".</summary>
+    public List<int>? AllowedExaminationTypeIds { get; set; }
+
+    public string? Language { get; set; } = "en";
 }
 
 public class BlockReservationSlotRequest
@@ -962,6 +1029,7 @@ public class BlockReservationSlotRequest
     public int? PersonId { get; set; }
     public BlockReservationSlotPersonRequest? NewPerson { get; set; }
     public int ExaminationTypeId { get; set; }
+    public string? Language { get; set; } = "en";
 }
 
 public class BlockReservationSlotPersonRequest
@@ -982,6 +1050,13 @@ public class CopyReservationSlotsDayRequest
     public DateTime SourceDate { get; set; }
     public DateTime TargetDate { get; set; }
     public bool PreserveStatus { get; set; }
+    public string? Language { get; set; } = "en";
+}
+
+public class ExaminationTypeOptionDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
 }
 
 public class ReservationSlotDto
@@ -995,6 +1070,11 @@ public class ReservationSlotDto
     public string? PersonName { get; set; }
     public int? ExaminationTypeId { get; set; }
     public string? ExaminationTypeName { get; set; }
+
+    /// <summary>Types that may be booked into this slot; empty means any type.</summary>
+    public List<ExaminationTypeOptionDto> AllowedExaminationTypes { get; set; } = new();
+    public bool AllowsAnyExaminationType { get; set; }
+
     public DateTime StartDateTime { get; set; }
     public DateTime EndDateTime { get; set; }
     public string? PublicNote { get; set; }
@@ -1018,6 +1098,8 @@ public static class ReservationSlotQueryExtensions
             .ThenInclude(doctor => doctor!.Person)
             .Include(slot => slot.Person)
             .Include(slot => slot.ExaminationType)
-            .ThenInclude(type => type!.NameTranslation);
+            .ThenInclude(type => type!.NameTranslation)
+            .Include(slot => slot.AllowedExaminationTypes)
+            .ThenInclude(type => type.NameTranslation);
     }
 }

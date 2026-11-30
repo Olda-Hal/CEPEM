@@ -1970,6 +1970,21 @@ namespace DatabaseAPI.Migrations
                     b.ToTable("ReservationSlots");
                 });
 
+            modelBuilder.Entity("DatabaseAPI.DatabaseModels.ReservationSlotExaminationType", b =>
+                {
+                    b.Property<int>("ReservationSlotId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ExaminationTypeId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ReservationSlotId", "ExaminationTypeId");
+
+                    b.HasIndex("ExaminationTypeId");
+
+                    b.ToTable("ReservationSlotExaminationTypes", (string)null);
+                });
+
             modelBuilder.Entity("DatabaseAPI.DatabaseModels.Role", b =>
                 {
                     b.Property<int>("Id")
@@ -3057,6 +3072,25 @@ namespace DatabaseAPI.Migrations
                     b.Navigation("Hospital");
 
                     b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("DatabaseAPI.DatabaseModels.ReservationSlotExaminationType", b =>
+                {
+                    b.HasOne("DatabaseAPI.DatabaseModels.ExaminationType", "ExaminationType")
+                        .WithMany()
+                        .HasForeignKey("ExaminationTypeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DatabaseAPI.DatabaseModels.ReservationSlot", "ReservationSlot")
+                        .WithMany()
+                        .HasForeignKey("ReservationSlotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ExaminationType");
+
+                    b.Navigation("ReservationSlot");
                 });
 
             modelBuilder.Entity("DatabaseAPI.DatabaseModels.Role", b =>

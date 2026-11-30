@@ -93,6 +93,7 @@ public class DatabaseContext : DbContext
     public DbSet<DoctorExaminationRoom> DoctorExaminationRooms { get; set; }
     public DbSet<Reservation> Reservations { get; set; }
     public DbSet<ReservationSlot> ReservationSlots { get; set; }
+    public DbSet<ReservationSlotExaminationType> ReservationSlotExaminationTypes { get; set; }
     public DbSet<IntakeFormLink> IntakeFormLinks { get; set; }
     public DbSet<EmailLog> EmailLogs { get; set; }
     public DbSet<SavedView> SavedViews { get; set; }
@@ -564,6 +565,28 @@ public class DatabaseContext : DbContext
             .WithMany()
             .HasForeignKey(rs => rs.ExaminationTypeId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        // Per-slot allowed examination types. Restrict on the type side: a
+        // type delete must not silently turn a restricted slot into "any type".
+        modelBuilder.Entity<ReservationSlot>()
+            .HasMany(slot => slot.AllowedExaminationTypes)
+            .WithMany()
+            .UsingEntity<ReservationSlotExaminationType>(
+                join => join
+                    .HasOne(link => link.ExaminationType)
+                    .WithMany()
+                    .HasForeignKey(link => link.ExaminationTypeId)
+                    .OnDelete(DeleteBehavior.Restrict),
+                join => join
+                    .HasOne(link => link.ReservationSlot)
+                    .WithMany()
+                    .HasForeignKey(link => link.ReservationSlotId)
+                    .OnDelete(DeleteBehavior.Cascade),
+                join =>
+                {
+                    join.ToTable("ReservationSlotExaminationTypes");
+                    join.HasKey(link => new { link.ReservationSlotId, link.ExaminationTypeId });
+                });
 
         modelBuilder.Entity<IntakeFormLink>()
             .HasOne(l => l.Person)

@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using DatabaseAPI.Data;
 using DatabaseAPI.DatabaseModels;
+using DatabaseAPI.Utils;
 
 namespace DatabaseAPI.Services
 {
@@ -232,6 +233,12 @@ namespace DatabaseAPI.Services
                 _logger.LogInformation("Demo hospital created.");
             }
 
+            // Make the public booking page usable on a fresh development DB:
+            // a few examination types, linked to the demo hospital, plus some
+            // future slots.
+            await SeedDemoExaminationTypesAsync(hospital);
+            await SeedDemoReservationSlotsAsync(hospital);
+
             const string demoPatientUid = "DEMO-P-0001";
             var exists = await _context.Persons.AnyAsync(p => p.UID == demoPatientUid);
             if (exists)
@@ -300,6 +307,97 @@ namespace DatabaseAPI.Services
 
             // Demo Vyhodnocování cases bound to the demo patient (idempotent by title)
             await SeedDemoEvaluationsAsync(hospital, adminEmployee);
+        }
+
+        private static readonly (string En, string Cs, string Nl)[] DemoExaminationTypes =
+        {
+            ("Consultation", "Konzultace", "Consult"),
+            ("Preventive check", "Preventivní prohlídka", "Preventief onderzoek"),
+            ("Ultrasound", "Ultrazvuk", "Echografie")
+        };
+
+        private async Task SeedDemoExaminationTypesAsync(Hospital hospital)
+        {
+            foreach (var definition in DemoExaminationTypes)
+            {
+                var type = await _context.ExaminationTypes
+                    .Include(entry => entry.NameTranslation)
+                    .FirstOrDefaultAsync(entry =>
+                        entry.NameTranslation != null && entry.NameTranslation.EN == definition.En);
+
+                if (type == null)
+                {
+                    var translation = new Translation
+                    {
+                        EN = definition.En,
+                        CS = definition.Cs,
+                        NL = definition.Nl
+                    };
+                    _context.Translations.Add(translation);
+                    await _context.SaveChangesAsync();
+
+                    type = new ExaminationType { NameTranslationId = translation.Id };
+                    _context.ExaminationTypes.Add(type);
+                    await _context.SaveChangesAsync();
+                }
+
+                var linked = await _context.HospitalExaminationTypes.AnyAsync(link =>
+                    link.HospitalId == hospital.Id && link.ExaminationTypeId == type.Id);
+                if (!linked)
+                {
+                    _context.HospitalExaminationTypes.Add(new HospitalExaminationType
+                    {
+                        HospitalId = hospital.Id,
+                        ExaminationTypeId = type.Id
+                    });
+                }
+            }
+
+            await _context.SaveChangesAsync();
+        }
+
+        private async Task SeedDemoReservationSlotsAsync(Hospital hospital)
+        {
+            var now = DateTime.UtcNow;
+            var hasFutureSlots = await _context.ReservationSlots.AnyAsync(slot =>
+                slot.HospitalId == hospital.Id &&
+                slot.Status == SlotStatus.Available &&
+                slot.StartDateTime > now);
+            if (hasFutureSlots)
+            {
+                return;
+            }
+
+            var countryCode = CountryScopeMapper.ToCountryCode(hospital.CountryScopeId) ?? "CZ";
+            var today = DateOnly.FromDateTime(
+                TimeZoneInfo.ConvertTimeFromUtc(now, SlotTime.ResolveZone(countryCode)));
+
+            for (var offset = 1; offset <= 5; offset++)
+            {
+                var day = today.AddDays(offset);
+                for (var hour = 8; hour < 12; hour++)
+                {
+                    var startUtc = SlotTime.LocalToUtc(day.ToDateTime(new TimeOnly(hour, 0)), countryCode);
+                    var exists = await _context.ReservationSlots.AnyAsync(slot =>
+                        slot.HospitalId == hospital.Id && slot.StartDateTime == startUtc);
+                    if (exists)
+                    {
+                        continue;
+                    }
+
+                    _context.ReservationSlots.Add(new ReservationSlot
+                    {
+                        HospitalId = hospital.Id,
+                        StartDateTime = startUtc,
+                        EndDateTime = startUtc.AddMinutes(30),
+                        Status = SlotStatus.Available,
+                        CountryCode = countryCode,
+                        PublicNote = "Demo termín"
+                    });
+                }
+            }
+
+            await _context.SaveChangesAsync();
         }
 
         private async Task SeedDemoEvaluationsAsync(Hospital hospital, Employee? adminEmployee)

@@ -1,5 +1,6 @@
 using DatabaseAPI.Data;
 using DatabaseAPI.DatabaseModels;
+using DatabaseAPI.Utils;
 using Microsoft.EntityFrameworkCore;
 
 namespace DatabaseAPI.Services;
@@ -156,6 +157,7 @@ public class IntakeReminderService : BackgroundService
                     : $"{slot.Person.FirstName} {slot.Person.LastName}".Trim();
                 hospitals.TryGetValue(slot.HospitalId, out var hospital);
                 var language = MapLanguage(slot.CountryCode);
+                var localStart = SlotTime.ToLocal(slot.StartDateTime, slot.CountryCode);
                 var logContext = new EmailLogContext(
                     EmailLogKinds.IntakeReminder,
                     slot.PersonId,
@@ -175,7 +177,7 @@ public class IntakeReminderService : BackgroundService
                     var body = templateService.Render(template.Body, new Dictionary<string, string?>
                     {
                         ["patientName"] = recipientName,
-                        ["date"] = slot.StartDateTime.ToString("dd.MM.yyyy HH:mm"),
+                        ["date"] = localStart.ToString("dd.MM.yyyy HH:mm"),
                         ["link"] = intakeUrl,
                         ["clinic"] = hospital?.Name
                     });
@@ -194,7 +196,7 @@ public class IntakeReminderService : BackgroundService
                         email,
                         intakeUrl,
                         language,
-                        slot.StartDateTime,
+                        localStart,
                         logContext);
                 }
 

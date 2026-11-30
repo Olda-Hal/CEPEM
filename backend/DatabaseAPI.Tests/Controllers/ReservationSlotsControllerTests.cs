@@ -44,11 +44,11 @@ public class ReservationSlotsControllerTests : IDisposable
             NullLogger<ReservationSlotsController>.Instance,
             actorCountryMock.Object,
             _scopeMock.Object,
-            new PersonMatchingService(_context),
             new Mock<IVisitService>().Object,
             new IntakeFormLinkService(_context),
             _emailMock.Object,
-            _templateMock.Object);
+            _templateMock.Object,
+            new ReservationSlotBookingService(_context, new PersonMatchingService(_context)));
     }
 
     private void SetActor(
@@ -1016,5 +1016,274 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var forbidden = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(403, forbidden.StatusCode);
+    }
+
+    // ---- Per-slot allowed examination types ----
+
+    private int SeedExaminationTypeWithTranslation(string en, string? cs = null)
+    {
+        var type = new ExaminationType { NameTranslation = new Translation { EN = en, CS = cs } };
+        _context.ExaminationTypes.Add(type);
+        _context.SaveChanges();
+        return type.Id;
+    }
+
+    private void LinkHospitalExaminationType(int hospitalId, int examinationTypeId)
+    {
+        _context.HospitalExaminationTypes.Add(new HospitalExaminationType
+        {
+            HospitalId = hospitalId,
+            ExaminationTypeId = examinationTypeId
+        });
+        _context.SaveChanges();
+    }
+
+    [Fact]
+    public async Task CreateSlots_WithAllowedExaminationTypes_PersistsAndReturnsLocalizedNames()
+    {
+        var hospitalId = SeedHospital();
+        var consultation = SeedExaminationTypeWithTranslation("Consultation", "Konzultace");
+        var ultrasound = SeedExaminationTypeWithTranslation("Ultrasound", "Ultrazvuk");
+        LinkHospitalExaminationType(hospitalId, consultation);
+        LinkHospitalExaminationType(hospitalId, ultrasound);
+
+        var result = await _controller.CreateSlots(new CreateReservationSlotsRequest
+        {
+            HospitalId = hospitalId,
+            Language = "cs",
+            Slots = new List<CreateReservationSlotItemRequest>
+            {
+                new()
+                {
+                    StartDateTime = _base,
+                    EndDateTime = _base.AddHours(1),
+                    AllowedExaminationTypeIds = new List<int> { consultation }
+                }
+            }
+        });
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var created = Assert.IsType<List<ReservationSlotDto>>(ok.Value);
+        var dto = Assert.Single(created);
+        Assert.False(dto.AllowsAnyExaminationType);
+        var option = Assert.Single(dto.AllowedExaminationTypes);
+        Assert.Equal(consultation, option.Id);
+        Assert.Equal("Konzultace", option.Name);
+        Assert.Equal(1, await _context.ReservationSlotExaminationTypes.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreateSlots_WithoutAllowedTypes_AllowsAnyType()
+    {
+        var hospitalId = SeedHospital();
+        SeedExaminationType("Consultation");
+
+        var result = await _controller.CreateSlots(new CreateReservationSlotsRequest
+        {
+            HospitalId = hospitalId,
+            Slots = new List<CreateReservationSlotItemRequest>
+            {
+                new() { StartDateTime = _base, EndDateTime = _base.AddHours(1) }
+            }
+        });
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.Single(Assert.IsType<List<ReservationSlotDto>>(ok.Value));
+        Assert.True(dto.AllowsAnyExaminationType);
+        Assert.Empty(dto.AllowedExaminationTypes);
+    }
+
+    [Fact]
+    public async Task CreateSlots_WithBlockedStatus_ReturnsBadRequestAndPersistsNothing()
+    {
+        var hospitalId = SeedHospital();
+
+        var result = await _controller.CreateSlots(new CreateReservationSlotsRequest
+        {
+            HospitalId = hospitalId,
+            Slots = new List<CreateReservationSlotItemRequest>
+            {
+                new() { StartDateTime = _base, EndDateTime = _base.AddHours(1), Status = "BLOCKED" }
+            }
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(0, await _context.ReservationSlots.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreateSlots_WithTypeOutsideHospitalList_ReturnsBadRequest()
+    {
+        var hospitalId = SeedHospital();
+        var allowed = SeedExaminationType("Allowed");
+        var other = SeedExaminationType("Other");
+        LinkHospitalExaminationType(hospitalId, allowed);
+
+        var result = await _controller.CreateSlots(new CreateReservationSlotsRequest
+        {
+            HospitalId = hospitalId,
+            Slots = new List<CreateReservationSlotItemRequest>
+            {
+                new()
+                {
+                    StartDateTime = _base,
+                    EndDateTime = _base.AddHours(1),
+                    AllowedExaminationTypeIds = new List<int> { other }
+                }
+            }
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(0, await _context.ReservationSlots.CountAsync());
+    }
+
+    [Fact]
+    public async Task UpdateSlot_SetsAndClearsAllowedExaminationTypes()
+    {
+        var hospitalId = SeedHospital();
+        var consultation = SeedExaminationType("Consultation");
+        LinkHospitalExaminationType(hospitalId, consultation);
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1));
+
+        var setResult = await _controller.UpdateSlot(slot.Id, new UpdateReservationSlotRequest
+        {
+            AllowedExaminationTypeIds = new List<int> { consultation }
+        });
+
+        var setOk = Assert.IsType<OkObjectResult>(setResult.Result);
+        var setDto = Assert.IsType<ReservationSlotDto>(setOk.Value);
+        Assert.False(setDto.AllowsAnyExaminationType);
+        Assert.Equal(1, await _context.ReservationSlotExaminationTypes.CountAsync());
+
+        var clearResult = await _controller.UpdateSlot(slot.Id, new UpdateReservationSlotRequest
+        {
+            AllowedExaminationTypeIds = new List<int>()
+        });
+
+        var clearOk = Assert.IsType<OkObjectResult>(clearResult.Result);
+        var clearDto = Assert.IsType<ReservationSlotDto>(clearOk.Value);
+        Assert.True(clearDto.AllowsAnyExaminationType);
+        Assert.Equal(0, await _context.ReservationSlotExaminationTypes.CountAsync());
+    }
+
+    [Fact]
+    public async Task ReleaseSlot_KeepsAllowedTypesButClearsBookedType()
+    {
+        var hospitalId = SeedHospital();
+        var consultation = SeedExaminationType("Consultation");
+        LinkHospitalExaminationType(hospitalId, consultation);
+        var slot = SeedSlot(
+            hospitalId, _base, _base.AddHours(1),
+            status: SlotStatus.Reserved, personId: 1, examinationTypeId: consultation);
+        _context.ReservationSlotExaminationTypes.Add(new ReservationSlotExaminationType
+        {
+            ReservationSlotId = slot.Id,
+            ExaminationTypeId = consultation
+        });
+        _context.SaveChanges();
+
+        var result = await _controller.ReleaseSlot(slot.Id);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
+        Assert.Null(dto.ExaminationTypeId);
+        Assert.False(dto.AllowsAnyExaminationType);
+        Assert.Equal(consultation, Assert.Single(dto.AllowedExaminationTypes).Id);
+    }
+
+    [Fact]
+    public async Task CopyDay_CopiesAllowedExaminationTypes()
+    {
+        var hospitalId = SeedHospital();
+        var consultation = SeedExaminationType("Consultation");
+        LinkHospitalExaminationType(hospitalId, consultation);
+        var slot = SeedSlot(hospitalId, _base.AddHours(1), _base.AddHours(2));
+        _context.ReservationSlotExaminationTypes.Add(new ReservationSlotExaminationType
+        {
+            ReservationSlotId = slot.Id,
+            ExaminationTypeId = consultation
+        });
+        _context.SaveChanges();
+
+        var result = await _controller.CopyDaySlots(hospitalId, new CopyReservationSlotsDayRequest
+        {
+            SourceDate = _base,
+            TargetDate = _base.AddDays(7)
+        });
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var copied = Assert.Single(Assert.IsType<List<ReservationSlotDto>>(ok.Value));
+        Assert.Equal(consultation, Assert.Single(copied.AllowedExaminationTypes).Id);
+        Assert.Equal(2, await _context.ReservationSlotExaminationTypes.CountAsync());
+    }
+
+    [Fact]
+    public async Task GetByHospital_ReturnsUtcDateTimes()
+    {
+        var hospitalId = SeedHospital();
+        SeedSlot(hospitalId, _base, _base.AddHours(1));
+
+        var result = await _controller.GetByHospital(hospitalId, null, null, null);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.Single(Assert.IsType<List<ReservationSlotDto>>(ok.Value));
+        Assert.Equal(DateTimeKind.Utc, dto.StartDateTime.Kind);
+        Assert.Equal(DateTimeKind.Utc, dto.EndDateTime.Kind);
+    }
+
+    [Fact]
+    public async Task BlockSlot_WithTypeOutsideSlotAllowedSet_ReturnsBadRequest()
+    {
+        var hospitalId = SeedHospital();
+        var allowed = SeedExaminationType("Consultation");
+        var other = SeedExaminationType("Ultrasound");
+        LinkHospitalExaminationType(hospitalId, allowed);
+        LinkHospitalExaminationType(hospitalId, other);
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1));
+        _context.ReservationSlotExaminationTypes.Add(new ReservationSlotExaminationType
+        {
+            ReservationSlotId = slot.Id,
+            ExaminationTypeId = allowed
+        });
+        var person = new Person { FirstName = "Eva", LastName = "Kralova", UID = "00000020", Gender = "F", CountryCode = "CZ" };
+        _context.Persons.Add(person);
+        _context.SaveChanges();
+
+        var result = await _controller.BlockSlot(slot.Id, new BlockReservationSlotRequest
+        {
+            PersonId = person.Id,
+            ExaminationTypeId = other
+        });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(SlotStatus.Available, (await _context.ReservationSlots.SingleAsync(s => s.Id == slot.Id)).Status);
+    }
+
+    [Fact]
+    public async Task BlockSlot_WithTypeInSlotAllowedSet_BlocksSlot()
+    {
+        var hospitalId = SeedHospital();
+        var allowed = SeedExaminationType("Consultation");
+        LinkHospitalExaminationType(hospitalId, allowed);
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1));
+        _context.ReservationSlotExaminationTypes.Add(new ReservationSlotExaminationType
+        {
+            ReservationSlotId = slot.Id,
+            ExaminationTypeId = allowed
+        });
+        var person = new Person { FirstName = "Eva", LastName = "Kralova", UID = "00000021", Gender = "F", CountryCode = "CZ" };
+        _context.Persons.Add(person);
+        _context.SaveChanges();
+
+        var result = await _controller.BlockSlot(slot.Id, new BlockReservationSlotRequest
+        {
+            PersonId = person.Id,
+            ExaminationTypeId = allowed
+        });
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
+        Assert.Equal("Blocked", dto.Status);
+        Assert.Equal(allowed, dto.ExaminationTypeId);
     }
 }

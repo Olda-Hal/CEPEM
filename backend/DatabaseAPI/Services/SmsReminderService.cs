@@ -1,5 +1,6 @@
 using DatabaseAPI.Data;
 using DatabaseAPI.DatabaseModels;
+using DatabaseAPI.Utils;
 using Microsoft.EntityFrameworkCore;
 
 namespace DatabaseAPI.Services;
@@ -113,6 +114,7 @@ public class SmsReminderService : BackgroundService
             }
 
             var language = CommunicationLanguages.FromCountry(slot.CountryCode);
+            var localStart = SlotTime.ToLocal(slot.StartDateTime, slot.CountryCode);
             var template = await templateService.ResolveAsync(
                 CommunicationTemplateCodes.AppointmentReminderSms,
                 CommunicationChannels.Sms,
@@ -129,8 +131,8 @@ public class SmsReminderService : BackgroundService
             var body = templateService.Render(template.Body, new Dictionary<string, string?>
             {
                 ["patientName"] = $"{slot.Person?.FirstName} {slot.Person?.LastName}".Trim(),
-                ["date"] = slot.StartDateTime.ToString("dd.MM.yyyy"),
-                ["time"] = slot.StartDateTime.ToString("HH:mm"),
+                ["date"] = localStart.ToString("dd.MM.yyyy"),
+                ["time"] = localStart.ToString("HH:mm"),
                 ["clinic"] = hospital?.Name,
                 ["doctor"] = slot.Doctor?.Person is { } doctor
                     ? $"{doctor.FirstName} {doctor.LastName}".Trim()
