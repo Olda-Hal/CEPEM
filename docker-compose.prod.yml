@@ -289,4 +289,5 @@ volumes:
 
 networks:
   cepem_network:
+    name: cepem_network
     driver: bridge

@@ -9,12 +9,18 @@ public class PublicHospitalDto
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? PhoneNumber { get; set; }
+    public string? CompanyIco { get; set; }
     public string? CompanyName { get; set; }
+    public PublicHospitalAddressDto? Address { get; set; }
+    public int CountryScopeId { get; set; }
+}
+
+public class PublicHospitalAddressDto
+{
     public string? Street { get; set; }
     public string? City { get; set; }
     public string? PostalCode { get; set; }
     public string? Country { get; set; }
-    public int CountryScopeId { get; set; }
 }
 
 public class PublicExaminationTypeDto
@@ -27,6 +33,7 @@ public class PublicReservationSlotDto
 {
     public int Id { get; set; }
     public int HospitalId { get; set; }
+    public string Status { get; set; } = "AVAILABLE";
     public DateTime StartDateTime { get; set; }
     public DateTime EndDateTime { get; set; }
     public string? PublicNote { get; set; }

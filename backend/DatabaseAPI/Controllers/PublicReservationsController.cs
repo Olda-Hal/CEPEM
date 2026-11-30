@@ -46,16 +46,22 @@ public class PublicReservationsController : ControllerBase
                 {
                     Id = hospital.Id,
                     Name = hospital.Name ?? string.Empty,
+                    CompanyIco = hospital.CompanyIco,
                     CompanyName = hospital.CompanyName,
                     CountryScopeId = hospital.CountryScopeId,
                     PhoneNumber = hospital.ContactToObjects
                         .SelectMany(link => link.Contact.PhoneNumbers)
                         .Select(phone => phone.PhoneNumber)
                         .FirstOrDefault(),
-                    Street = hospital.Address != null ? hospital.Address.Street : null,
-                    City = hospital.Address != null ? hospital.Address.City : null,
-                    PostalCode = hospital.Address != null ? hospital.Address.PostalCode : null,
-                    Country = hospital.Address != null ? hospital.Address.Country : null
+                    Address = hospital.Address == null
+                        ? null
+                        : new PublicHospitalAddressDto
+                        {
+                            Street = hospital.Address.Street,
+                            City = hospital.Address.City,
+                            PostalCode = hospital.Address.PostalCode,
+                            Country = hospital.Address.Country
+                        }
                 })
                 .ToListAsync();
 
@@ -144,6 +150,7 @@ public class PublicReservationsController : ControllerBase
                 {
                     Id = slot.Id,
                     HospitalId = slot.HospitalId,
+                    Status = slot.Status.ToString().ToUpperInvariant(),
                     StartDateTime = SlotTime.AsUtc(slot.StartDateTime),
                     EndDateTime = SlotTime.AsUtc(slot.EndDateTime),
                     PublicNote = slot.PublicNote,
