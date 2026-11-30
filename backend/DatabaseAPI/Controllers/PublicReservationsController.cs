@@ -201,6 +201,9 @@ public class PublicReservationsController : ControllerBase
                         request.PhoneNumber),
                     hospitalId),
                 allowExistingPerson: false,
+                // Public requests keep the contact on the slot; the Person
+                // row is created only when staff confirms it.
+                deferNewPerson: true,
                 requireFuture: true,
                 countryCode: CountryScopeMapper.ToCountryCode(hospital.CountryScopeId));
 

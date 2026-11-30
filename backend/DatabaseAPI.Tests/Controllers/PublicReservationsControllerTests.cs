@@ -176,6 +176,27 @@ public class PublicReservationsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Book_WithNewPerson_DefersPersonCreationUntilConfirmation()
+    {
+        var hospitalId = SeedHospital();
+        var type = SeedType("Consultation");
+        LinkType(hospitalId, type);
+        var slot = SeedSlot(hospitalId, DateTime.UtcNow.AddDays(1));
+
+        var result = await _controller.Book(hospitalId, slot.Id, BookingRequest(type), "en");
+
+        Assert.IsType<OkObjectResult>(result);
+        var stored = await _context.ReservationSlots.SingleAsync(s => s.Id == slot.Id);
+        Assert.Equal(SlotStatus.Blocked, stored.Status);
+        Assert.Null(stored.PersonId);
+        Assert.Equal("Jan", stored.PendingFirstName);
+        Assert.Equal("Novak", stored.PendingLastName);
+        Assert.Equal("jan@example.com", stored.PendingEmail);
+        Assert.Equal("+420777000000", stored.PendingPhoneNumber);
+        Assert.Equal(0, await _context.Persons.CountAsync());
+    }
+
+    [Fact]
     public async Task Book_SecondTime_ReturnsConflict()
     {
         var hospitalId = SeedHospital();

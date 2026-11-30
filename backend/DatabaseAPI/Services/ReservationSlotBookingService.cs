@@ -37,18 +37,32 @@ public sealed record BookingOutcome(
     ReservationSlot? Slot = null,
     string? Error = null);
 
+public sealed record PendingPersonOutcome(int? PersonId, string? Error);
+
 public interface IReservationSlotBookingService
 {
     /// <summary>
     /// Books an available slot (status becomes Blocked). The admin and public
     /// booking paths share this implementation so validation and the
-    /// double-booking guard are identical.
+    /// double-booking guard are identical. With <paramref name="deferNewPerson"/>
+    /// the contact is stored on the slot and the Person row is created only
+    /// when staff confirms the request.
     /// </summary>
     Task<BookingOutcome> BookAsync(
         BookingRequest request,
         bool allowExistingPerson,
+        bool deferNewPerson,
         bool requireFuture,
         string? countryCode,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates (or matches) the Person for a deferred public request and
+    /// attaches it to the slot. Returns an error when the slot has neither a
+    /// person nor pending contact details.
+    /// </summary>
+    Task<PendingPersonOutcome> MaterializePendingPersonAsync(
+        ReservationSlot slot,
         CancellationToken cancellationToken = default);
 }
 
@@ -68,6 +82,7 @@ public class ReservationSlotBookingService : IReservationSlotBookingService
     public async Task<BookingOutcome> BookAsync(
         BookingRequest request,
         bool allowExistingPerson,
+        bool deferNewPerson,
         bool requireFuture,
         string? countryCode,
         CancellationToken cancellationToken = default)
@@ -146,22 +161,40 @@ public class ReservationSlotBookingService : IReservationSlotBookingService
                 return new BookingOutcome(BookingOutcomeKind.InvalidPerson);
             }
 
-            var matchedPerson = await _personMatchingService.FindUniquePersonByContactsAsync(
-                request.NewPerson.Email, request.NewPerson.PhoneNumber, cancellationToken);
+            if (deferNewPerson)
+            {
+                // Public request: keep only the contact on the slot. The
+                // Person/Contact rows are created on staff confirmation.
+                slot.PendingFirstName = request.NewPerson.FirstName.Trim();
+                slot.PendingLastName = request.NewPerson.LastName.Trim();
+                slot.PendingEmail = NormalizeOptional(request.NewPerson.Email);
+                slot.PendingPhoneNumber = NormalizeOptional(request.NewPerson.PhoneNumber);
+            }
+            else
+            {
+                var matchedPerson = await _personMatchingService.FindUniquePersonByContactsAsync(
+                    request.NewPerson.Email, request.NewPerson.PhoneNumber, cancellationToken);
 
-            personId = matchedPerson?.Id ??
-                (await CreatePersonAsync(request.NewPerson, countryCode, cancellationToken)).Id;
+                personId = matchedPerson?.Id ??
+                    (await CreatePersonAsync(request.NewPerson, countryCode, cancellationToken)).Id;
+            }
         }
         else
         {
             return new BookingOutcome(BookingOutcomeKind.PersonRequired);
         }
 
-        slot.PersonId = personId!.Value;
+        slot.PersonId = personId;
         slot.ExaminationTypeId = request.ExaminationTypeId;
         slot.Status = SlotStatus.Blocked;
         slot.IntakeReminderSentAtUtc = null;
         slot.UpdatedAt = DateTime.UtcNow;
+
+        // An immediate (staff) booking never keeps stale pending contact data.
+        if (!deferNewPerson)
+        {
+            ClearPendingContact(slot);
+        }
 
         try
         {
@@ -184,6 +217,54 @@ public class ReservationSlotBookingService : IReservationSlotBookingService
 
         return new BookingOutcome(BookingOutcomeKind.Success, saved);
     }
+
+    public async Task<PendingPersonOutcome> MaterializePendingPersonAsync(
+        ReservationSlot slot,
+        CancellationToken cancellationToken = default)
+    {
+        if (slot.PersonId.HasValue)
+        {
+            return new PendingPersonOutcome(slot.PersonId.Value, null);
+        }
+
+        if (string.IsNullOrWhiteSpace(slot.PendingFirstName) ||
+            string.IsNullOrWhiteSpace(slot.PendingLastName))
+        {
+            return new PendingPersonOutcome(null, "Slot has no patient");
+        }
+
+        var input = new BookingPersonInput(
+            slot.PendingFirstName,
+            slot.PendingLastName,
+            slot.PendingEmail,
+            slot.PendingPhoneNumber);
+
+        // Reuse the existing person only when both contacts match exactly one
+        // person; otherwise the request becomes a new patient record.
+        var matched = await _personMatchingService.FindUniquePersonByContactsAsync(
+            input.Email, input.PhoneNumber, cancellationToken);
+
+        var person = matched ?? await CreatePersonAsync(input, slot.CountryCode, cancellationToken);
+
+        slot.PersonId = person.Id;
+        slot.Person = person;
+        slot.UpdatedAt = DateTime.UtcNow;
+        ClearPendingContact(slot);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return new PendingPersonOutcome(person.Id, null);
+    }
+
+    private static void ClearPendingContact(ReservationSlot slot)
+    {
+        slot.PendingFirstName = null;
+        slot.PendingLastName = null;
+        slot.PendingEmail = null;
+        slot.PendingPhoneNumber = null;
+    }
+
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private async Task<Person> CreatePersonAsync(
         BookingPersonInput input,

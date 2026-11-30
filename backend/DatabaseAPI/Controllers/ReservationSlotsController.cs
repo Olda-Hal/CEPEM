@@ -21,6 +21,7 @@ public class ReservationSlotsController : ControllerBase
     private readonly IEmailService _emailService;
     private readonly ICommunicationTemplateService _templateService;
     private readonly IReservationSlotBookingService _bookingService;
+    private readonly IReservationDayPdfService _pdfService;
 
     public ReservationSlotsController(
         DatabaseContext context,
@@ -31,7 +32,8 @@ public class ReservationSlotsController : ControllerBase
         IIntakeFormLinkService intakeFormLinkService,
         IEmailService emailService,
         ICommunicationTemplateService templateService,
-        IReservationSlotBookingService bookingService)
+        IReservationSlotBookingService bookingService,
+        IReservationDayPdfService pdfService)
     {
         _context = context;
         _logger = logger;
@@ -42,6 +44,7 @@ public class ReservationSlotsController : ControllerBase
         _emailService = emailService;
         _templateService = templateService;
         _bookingService = bookingService;
+        _pdfService = pdfService;
     }
 
     private sealed record ReservationCommunication(
@@ -218,6 +221,120 @@ public class ReservationSlotsController : ControllerBase
         {
             _logger.LogError(ex, "Error getting reservation slots");
             return StatusCode(500, new { Error = "Error getting reservation slots", Details = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Day list for staff: confirmed and waiting reservations as a PDF.
+    /// </summary>
+    [HttpGet("hospital/{hospitalId}/day-pdf")]
+    public async Task<IActionResult> DownloadDayPdf(
+        int hospitalId,
+        [FromQuery] DateTime? date,
+        [FromQuery] string? language = "cs")
+    {
+        try
+        {
+            if (!await CanAccessHospitalAsync(hospitalId))
+                return StatusCode(403, "K tomuto centru nemáte přístup.");
+
+            var hospital = await _context.Hospitals
+                .AsNoTracking()
+                .Where(h => h.Id == hospitalId)
+                .Select(h => new { h.Name, h.CountryScopeId })
+                .FirstOrDefaultAsync();
+            if (hospital == null)
+                return NotFound("Hospital not found");
+
+            var countryCode = CountryScopeMapper.ToCountryCode(hospital.CountryScopeId)
+                ?? ReservationSlot.DefaultCountryCode;
+            var localNow = SlotTime.ToLocal(DateTime.UtcNow, countryCode);
+            var day = DateOnly.FromDateTime(date ?? localNow);
+            var dayStart = SlotTime.LocalDayStartUtc(day, countryCode);
+            var dayEnd = SlotTime.LocalDayEndUtc(day, countryCode);
+
+            var slots = await _context.ReservationSlots
+                .AsNoTracking()
+                .Where(slot =>
+                    slot.HospitalId == hospitalId &&
+                    (slot.Status == SlotStatus.Blocked || slot.Status == SlotStatus.Reserved) &&
+                    slot.StartDateTime >= dayStart &&
+                    slot.StartDateTime < dayEnd)
+                .IncludeSlotDetails()
+                .AsSplitQuery()
+                .OrderBy(slot => slot.StartDateTime)
+                .ToListAsync();
+
+            var personIds = slots
+                .Where(slot => slot.PersonId.HasValue)
+                .Select(slot => slot.PersonId!.Value)
+                .Distinct()
+                .ToList();
+
+            var contacts = personIds.Count == 0
+                ? new Dictionary<int, (string? Email, string? Phone)>()
+                : (await _context.ContactToObjects
+                    .AsNoTracking()
+                    .Where(link =>
+                        link.ObjectType == ContactObjectType.Person &&
+                        link.PersonId != null &&
+                        personIds.Contains(link.PersonId.Value))
+                    .Select(link => new
+                    {
+                        PersonId = link.PersonId!.Value,
+                        Emails = link.Contact.Emails.Select(email => email.Email).ToList(),
+                        Phones = link.Contact.PhoneNumbers.Select(phone => phone.PhoneNumber).ToList()
+                    })
+                    .ToListAsync())
+                    .GroupBy(entry => entry.PersonId)
+                    .ToDictionary(
+                        group => group.Key,
+                        group => (
+                            Email: group.SelectMany(entry => entry.Emails).FirstOrDefault(),
+                            Phone: group.SelectMany(entry => entry.Phones).FirstOrDefault()));
+
+            var rows = slots.Select(slot =>
+            {
+                var localStart = SlotTime.ToLocal(slot.StartDateTime, countryCode);
+                var localEnd = SlotTime.ToLocal(slot.EndDateTime, countryCode);
+                var patientName = slot.Person is not null
+                    ? $"{slot.Person.FirstName} {slot.Person.LastName}".Trim()
+                    : $"{slot.PendingFirstName} {slot.PendingLastName}".Trim();
+
+                string? email = slot.PendingEmail;
+                string? phone = slot.PendingPhoneNumber;
+                if (slot.PersonId.HasValue &&
+                    contacts.TryGetValue(slot.PersonId.Value, out var contact))
+                {
+                    email ??= contact.Email;
+                    phone ??= contact.Phone;
+                }
+
+                var contactText = string.Join(
+                    " · ",
+                    new[] { email, phone }.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+                return new ReservationDayPdfRow(
+                    $"{localStart:HH:mm}–{localEnd:HH:mm}",
+                    patientName,
+                    contactText,
+                    TranslationSelector.Pick(slot.ExaminationType?.NameTranslation, language) ?? "-",
+                    slot.Doctor?.Person is { } doctor
+                        ? $"{doctor.FirstName} {doctor.LastName}".Trim()
+                        : "-",
+                    slot.Status == SlotStatus.Reserved,
+                    slot.InternalNote ?? slot.PublicNote ?? string.Empty);
+            }).ToList();
+
+            var pdf = _pdfService.Render(
+                hospital.Name ?? $"#{hospitalId}", day, rows, language);
+
+            return File(pdf, "application/pdf", $"rezervace-{day:yyyy-MM-dd}.pdf");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error generating reservation day PDF");
+            return StatusCode(500, new { Error = "Error generating reservation day PDF" });
         }
     }
 
@@ -515,6 +632,7 @@ public class ReservationSlotsController : ControllerBase
                 slot.DoctorId = null;
                 slot.PersonId = null;
                 slot.ExaminationTypeId = null;
+                ClearPendingBooking(slot);
             }
 
             if (timesChanged || newStatus is SlotStatus.Available or SlotStatus.Unavailable)
@@ -588,6 +706,7 @@ public class ReservationSlotsController : ControllerBase
             slot.PersonId = null;
             slot.ExaminationTypeId = null;
             slot.Status = SlotStatus.Available;
+            ClearPendingBooking(slot);
             slot.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
@@ -675,6 +794,7 @@ public class ReservationSlotsController : ControllerBase
             var outcome = await _bookingService.BookAsync(
                 new BookingRequest(id, request.ExaminationTypeId, request.PersonId, person),
                 allowExistingPerson: true,
+                deferNewPerson: false,
                 requireFuture: false,
                 countryCode: await _actorCountryContextService.GetActorCountryCodeAsync());
 
@@ -721,6 +841,15 @@ public class ReservationSlotsController : ControllerBase
             var doctorExists = await _context.Employees.AnyAsync(e => e.Id == request.DoctorId);
             if (!doctorExists)
                 return NotFound("Doctor not found");
+
+            // A public request carries only the contact details; the person
+            // record (or the match to an existing patient) is created now.
+            if (!slot.PersonId.HasValue)
+            {
+                var materialized = await _bookingService.MaterializePendingPersonAsync(slot);
+                if (materialized.Error != null)
+                    return BadRequest(materialized.Error);
+            }
 
             var communication = CaptureCommunication(slot);
             slot.DoctorId = request.DoctorId;
@@ -782,6 +911,7 @@ public class ReservationSlotsController : ControllerBase
             slot.PersonId = null;
             slot.ExaminationTypeId = null;
             slot.Status = SlotStatus.Available;
+            ClearPendingBooking(slot);
             slot.UpdatedAt = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
@@ -874,8 +1004,18 @@ public class ReservationSlotsController : ControllerBase
         await _context.SaveChangesAsync();
     }
 
+    private static void ClearPendingBooking(ReservationSlot slot)
+    {
+        slot.PendingFirstName = null;
+        slot.PendingLastName = null;
+        slot.PendingEmail = null;
+        slot.PendingPhoneNumber = null;
+    }
+
     private static ReservationSlotDto MapToDto(ReservationSlot slot, string? language = null)
     {
+        var pendingName = $"{slot.PendingFirstName} {slot.PendingLastName}".Trim();
+
         return new ReservationSlotDto
         {
             Id = slot.Id,
@@ -889,6 +1029,10 @@ public class ReservationSlotsController : ControllerBase
             PersonName = !string.IsNullOrEmpty(slot.Person?.FirstName) && !string.IsNullOrEmpty(slot.Person?.LastName)
                 ? $"{slot.Person.FirstName} {slot.Person.LastName}".Trim()
                 : null,
+            PendingPersonName = string.IsNullOrWhiteSpace(pendingName) ? null : pendingName,
+            PendingPersonEmail = slot.PendingEmail,
+            PendingPersonPhoneNumber = slot.PendingPhoneNumber,
+            HasPendingPerson = !slot.PersonId.HasValue && !string.IsNullOrWhiteSpace(pendingName),
             ExaminationTypeId = slot.ExaminationTypeId,
             ExaminationTypeName = TranslationSelector.Pick(slot.ExaminationType?.NameTranslation, language),
             AllowedExaminationTypes = slot.AllowedExaminationTypes
@@ -1069,6 +1213,13 @@ public class ReservationSlotDto
     public string? DoctorName { get; set; }
     public int? PersonId { get; set; }
     public string? PersonName { get; set; }
+
+    /// <summary>Contact from a public request that has not been confirmed yet.</summary>
+    public string? PendingPersonName { get; set; }
+    public string? PendingPersonEmail { get; set; }
+    public string? PendingPersonPhoneNumber { get; set; }
+    public bool HasPendingPerson { get; set; }
+
     public int? ExaminationTypeId { get; set; }
     public string? ExaminationTypeName { get; set; }
 

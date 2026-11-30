@@ -69,6 +69,23 @@ public class ReservationSlot
     /// <summary>Set when the day-before SMS reminder has been sent.</summary>
     public DateTime? SmsReminderSentAtUtc { get; set; }
 
+    /// <summary>
+    /// Contact details of a public request whose person is not in the patient
+    /// database yet. The Person/Contact rows are created (or matched) only
+    /// when staff confirms the reservation.
+    /// </summary>
+    [StringLength(200)]
+    public string? PendingFirstName { get; set; }
+
+    [StringLength(200)]
+    public string? PendingLastName { get; set; }
+
+    [StringLength(320)]
+    public string? PendingEmail { get; set; }
+
+    [StringLength(50)]
+    public string? PendingPhoneNumber { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

@@ -1,3 +1,4 @@
+using System.Text;
 using DatabaseAPI.APIModels;
 using DatabaseAPI.Controllers;
 using DatabaseAPI.Data;
@@ -48,7 +49,8 @@ public class ReservationSlotsControllerTests : IDisposable
             new IntakeFormLinkService(_context),
             _emailMock.Object,
             _templateMock.Object,
-            new ReservationSlotBookingService(_context, new PersonMatchingService(_context)));
+            new ReservationSlotBookingService(_context, new PersonMatchingService(_context)),
+            new ReservationDayPdfService());
     }
 
     private void SetActor(
@@ -539,7 +541,10 @@ public class ReservationSlotsControllerTests : IDisposable
     public async Task ConfirmSlot_OnBlockedSlot_MarksReservedWithDoctor()
     {
         var hospitalId = SeedHospital();
-        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1), status: SlotStatus.Blocked);
+        var patient = new Person { FirstName = "Eva", LastName = "Kralova", UID = "00000010", Gender = "F", CountryCode = "CZ", Active = true };
+        _context.Persons.Add(patient);
+        await _context.SaveChangesAsync();
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1), status: SlotStatus.Blocked, personId: patient.Id);
         var person = new Person { FirstName = "MUDr", LastName = "Doktor", UID = "00000011", Gender = "M", CountryCode = "CZ", Active = true };
         _context.Persons.Add(person);
         await _context.SaveChangesAsync();
@@ -556,6 +561,86 @@ public class ReservationSlotsControllerTests : IDisposable
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
         Assert.Equal("RESERVED", dto.Status);
         Assert.Equal(doctor.Id, dto.DoctorId);
+    }
+
+    [Fact]
+    public async Task ConfirmSlot_ForPendingRequest_CreatesPersonAndClearsPendingContact()
+    {
+        var hospitalId = SeedHospital();
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1), status: SlotStatus.Blocked);
+        slot.PendingFirstName = "Anna";
+        slot.PendingLastName = "Dvorakova";
+        slot.PendingEmail = "anna@example.com";
+        slot.PendingPhoneNumber = "777000111";
+        await _context.SaveChangesAsync();
+
+        var doctorPerson = new Person { FirstName = "MUDr", LastName = "Doktor", UID = "00000013", Gender = "M", CountryCode = "CZ", Active = true };
+        _context.Persons.Add(doctorPerson);
+        await _context.SaveChangesAsync();
+        var doctor = new Employee { PersonId = doctorPerson.Id, PasswordHash = "x", Salt = "s" };
+        _context.Employees.Add(doctor);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.ConfirmSlot(slot.Id, new ConfirmReservationSlotRequest { DoctorId = doctor.Id });
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
+        Assert.Equal("RESERVED", dto.Status);
+        Assert.NotNull(dto.PersonId);
+        Assert.Equal("Anna Dvorakova", dto.PersonName);
+        Assert.False(dto.HasPendingPerson);
+
+        var stored = await _context.ReservationSlots.SingleAsync(s => s.Id == slot.Id);
+        Assert.NotNull(stored.PersonId);
+        Assert.Null(stored.PendingFirstName);
+        Assert.Null(stored.PendingEmail);
+        Assert.True(await _context.Persons.AnyAsync(p => p.FirstName == "Anna"));
+        Assert.True(await _context.ContactEmails.AnyAsync(e => e.Email == "anna@example.com"));
+    }
+
+    [Fact]
+    public async Task ConfirmSlot_WithoutPersonOrPendingContact_ReturnsBadRequest()
+    {
+        var hospitalId = SeedHospital();
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1), status: SlotStatus.Blocked);
+        var doctorPerson = new Person { FirstName = "MUDr", LastName = "Doktor", UID = "00000014", Gender = "M", CountryCode = "CZ", Active = true };
+        _context.Persons.Add(doctorPerson);
+        await _context.SaveChangesAsync();
+        var doctor = new Employee { PersonId = doctorPerson.Id, PasswordHash = "x", Salt = "s" };
+        _context.Employees.Add(doctor);
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.ConfirmSlot(slot.Id, new ConfirmReservationSlotRequest { DoctorId = doctor.Id });
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        Assert.Equal(SlotStatus.Blocked,
+            (await _context.ReservationSlots.SingleAsync(s => s.Id == slot.Id)).Status);
+    }
+
+    [Fact]
+    public async Task RejectSlot_ForPendingRequest_ClearsPendingContact()
+    {
+        var hospitalId = SeedHospital();
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1), status: SlotStatus.Blocked);
+        slot.PendingFirstName = "Anna";
+        slot.PendingLastName = "Dvorakova";
+        slot.PendingEmail = "anna@example.com";
+        slot.PendingPhoneNumber = "777000111";
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.RejectSlot(slot.Id);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
+        Assert.Equal("AVAILABLE", dto.Status);
+        Assert.False(dto.HasPendingPerson);
+
+        var stored = await _context.ReservationSlots.SingleAsync(s => s.Id == slot.Id);
+        Assert.Null(stored.PersonId);
+        Assert.Null(stored.PendingFirstName);
+        Assert.Null(stored.PendingLastName);
+        Assert.Null(stored.PendingEmail);
+        Assert.Null(stored.PendingPhoneNumber);
     }
 
     [Fact]
@@ -1285,5 +1370,42 @@ public class ReservationSlotsControllerTests : IDisposable
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
         Assert.Equal("BLOCKED", dto.Status);
         Assert.Equal(allowed, dto.ExaminationTypeId);
+    }
+
+    [Fact]
+    public async Task DownloadDayPdf_ReturnsPdfWithReservationRows()
+    {
+        var hospitalId = SeedHospital();
+        var examinationTypeId = SeedExaminationType("Consultation");
+        var person = new Person { FirstName = "Eva", LastName = "Kralova", UID = "00000022", Gender = "F", CountryCode = "CZ", Active = true };
+        _context.Persons.Add(person);
+        _context.SaveChanges();
+        SeedSlot(
+            hospitalId, _base, _base.AddHours(1),
+            status: SlotStatus.Reserved, personId: person.Id, examinationTypeId: examinationTypeId);
+        var pending = SeedSlot(hospitalId, _base.AddHours(2), _base.AddHours(3), status: SlotStatus.Blocked);
+        pending.PendingFirstName = "Anna";
+        pending.PendingLastName = "Dvorakova";
+        pending.PendingEmail = "anna@example.com";
+        _context.SaveChanges();
+
+        var result = await _controller.DownloadDayPdf(hospitalId, new DateTime(2026, 11, 3), "cs");
+
+        var file = Assert.IsType<FileContentResult>(result);
+        Assert.Equal("application/pdf", file.ContentType);
+        Assert.True(file.FileContents.Length > 1000);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(file.FileContents, 0, 5));
+    }
+
+    [Fact]
+    public async Task DownloadDayPdf_WithoutReservations_StillReturnsPdf()
+    {
+        var hospitalId = SeedHospital();
+
+        var result = await _controller.DownloadDayPdf(hospitalId, new DateTime(2026, 11, 3), "cs");
+
+        var file = Assert.IsType<FileContentResult>(result);
+        Assert.True(file.FileContents.Length > 500);
+        Assert.Equal("%PDF-", Encoding.ASCII.GetString(file.FileContents, 0, 5));
     }
 }

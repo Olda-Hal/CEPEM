@@ -97,6 +97,7 @@ builder.Services.AddScoped<IEventOptionsService, EventOptionsService>();
 builder.Services.AddScoped<IIntakeFormLinkService, IntakeFormLinkService>();
 builder.Services.AddScoped<IPersonMatchingService, PersonMatchingService>();
 builder.Services.AddScoped<IReservationSlotBookingService, ReservationSlotBookingService>();
+builder.Services.AddSingleton<IReservationDayPdfService, ReservationDayPdfService>();
 builder.Services.AddScoped<IGdprService, GdprService>();
 builder.Services.AddSingleton<IDocumentTextExtractionService, DocumentTextExtractionService>();
 builder.Services.AddScoped<ICommunicationTemplateService, CommunicationTemplateService>();
