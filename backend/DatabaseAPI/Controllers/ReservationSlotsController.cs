@@ -961,6 +961,7 @@ public class ReservationSlotsController : ControllerBase
         }
 
         var types = await _context.ExaminationTypes
+            .Include(type => type.NameTranslation)
             .Where(type => distinctIds.Contains(type.Id))
             .ToListAsync();
 

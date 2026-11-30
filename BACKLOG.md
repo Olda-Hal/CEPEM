@@ -62,10 +62,10 @@ Nejsou to závazky; v každé skupině jsou seřazené zhruba podle hodnoty.
 
 - **Žádost o rezervaci neposílá potvrzení ani číslo rezervace** — web jen zablokuje slot a zobrazí hlášku; po odeslání žádosti pacient nedostane e-mail s detaily, stavem „čeká na potvrzení“ ani referencí pro komunikaci (`CEPEM-website/src/pages/Reservation.tsx`).
 - **Chybí samoobslužná cancelace/přesun** — pacient nemůže rezervaci zrušit nebo změnit; přidat signed odkaz do potvrzovacího e-mailu a bezpečný endpoint (`CEPEM-website`, DatabaseAPI).
-- **Veřejná rezervace nemá anti-spam ani service auth** — `block` endpoint je dostupný komukoli a FastAPI proxy neposílá `X-Service-Key`; přidat rate limit/CAPTCHA/honeypot a dedikované veřejné API nebo service key (`CEPEM-website/backend/app/main.py`).
+- **Veřejná rezervace nemá anti-spam** — dedikované `/api/public/*` API i `X-Service-Key` už jsou hotové (2026-11-30); zbývá rate limit/CAPTCHA/honeypot na veřejném book endpointu (`CEPEM-website/backend/app/main.py`).
 - **Web nemá nizozemštinu** — `CEPEM-website` má jen cs/en, zatímco CEPEM už nl používá; doplnit `nl` locale a jazyk rezervace (`src/i18n/resources/`).
 - **Chybí GDPR souhlas před odesláním rezervace** — formulář sbírá jméno, e-mail a telefon bez checkboxu souhlasu a odkazu na zásady; doplnit consent a uložit jeho verzi (`Reservation.tsx`).
-- **Legacy availability endpoint a waitlist** — `/api/clinics/{id}/availability` má hardcoded otevírací hodiny 8–17 a mrtvý `Reservation` model; uklidit, případně přidat waitlist/„upozornit, až bude volný termín“ (`CEPEM-website/backend/app/main.py`).
+- **Legacy availability endpoint a waitlist** — nepoužívaný `/api/clinics/{id}/availability` byl odstraněn (2026-11-30); zbývá rozhodnout osud mrtvého modelu `Reservation` a případně přidat waitlist/„upozornit, až bude volný termín“.
 
 ## Nápady na nové funkce (2026-11-04)
 
