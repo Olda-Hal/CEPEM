@@ -590,12 +590,18 @@ export const ReservationSlotsPage: React.FC = () => {
                                   <option value="UNAVAILABLE">
                                     {t('reservationSlots.status.unavailable')}
                                   </option>
-                                  <option value="BLOCKED">
-                                    {t('reservationSlots.status.blocked')}
-                                  </option>
-                                  <option value="RESERVED">
-                                    {t('reservationSlots.status.reserved')}
-                                  </option>
+                                  {/* Booked states require a patient (and a doctor
+                                      for RESERVED); the API rejects them otherwise. */}
+                                  {slot.personId && (
+                                    <option value="BLOCKED">
+                                      {t('reservationSlots.status.blocked')}
+                                    </option>
+                                  )}
+                                  {slot.personId && slot.doctorId && (
+                                    <option value="RESERVED">
+                                      {t('reservationSlots.status.reserved')}
+                                    </option>
+                                  )}
                                 </select>
                               </label>
                               <div className="full-width">
