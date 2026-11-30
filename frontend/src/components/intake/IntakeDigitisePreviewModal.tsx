@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import BaseModal from '../BaseModal';
 import { IntakeDigitisationRegion, IntakeDigitisationResult } from '../../types';
 import './IntakeDigitisePreviewModal.css';
@@ -12,7 +13,7 @@ interface IntakeDigitisePreviewModalProps {
 
 const displayValue = (
   region: IntakeDigitisationRegion,
-  t: (key: string, options?: Record<string, unknown>) => string
+  t: TFunction
 ): string => {
   if (region.value === null || region.value === undefined || region.value === '') {
     return t('intakeDigitise.noValue');

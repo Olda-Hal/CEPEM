@@ -1,7 +1,7 @@
-using PdfSharpCore;
-using PdfSharpCore.Drawing;
-using PdfSharpCore.Fonts;
-using PdfSharpCore.Pdf;
+using PdfSharp;
+using PdfSharp.Drawing;
+using PdfSharp.Fonts;
+using PdfSharp.Pdf;
 
 namespace DatabaseAPI.Services;
 
@@ -63,7 +63,7 @@ public class ReservationDayPdfService : IReservationDayPdfService
         {
             gfx.DrawString(
                 labels.Empty,
-                new XFont(DejaVuFontResolver.FamilyName, 11, XFontStyle.Regular),
+                new XFont(DejaVuFontResolver.FamilyName, 11, XFontStyleEx.Regular),
                 new XSolidBrush(XColor.FromArgb(110, 110, 110)),
                 new XRect(Margin, y + 10, page.Width.Point - 2 * Margin, 24),
                 XStringFormats.Center);
@@ -72,7 +72,7 @@ public class ReservationDayPdfService : IReservationDayPdfService
         {
             y = DrawTableHeader(gfx, page, labels, y);
 
-            var bodyFont = new XFont(DejaVuFontResolver.FamilyName, 9, XFontStyle.Regular);
+            var bodyFont = new XFont(DejaVuFontResolver.FamilyName, 9, XFontStyleEx.Regular);
             var rowBackground = new XSolidBrush(XColor.FromArgb(246, 247, 249));
             var linePen = new XPen(XColor.FromArgb(220, 223, 228), 0.6);
 
@@ -143,8 +143,8 @@ public class ReservationDayPdfService : IReservationDayPdfService
         var titleFont = new XFont(
             DejaVuFontResolver.FamilyName,
             repeat ? 11 : 15,
-            XFontStyle.Bold);
-        var subtitleFont = new XFont(DejaVuFontResolver.FamilyName, 9, XFontStyle.Regular);
+            XFontStyleEx.Bold);
+        var subtitleFont = new XFont(DejaVuFontResolver.FamilyName, 9, XFontStyleEx.Regular);
 
         gfx.DrawString(
             $"{labels.Title} – {hospitalName}",
@@ -170,7 +170,7 @@ public class ReservationDayPdfService : IReservationDayPdfService
         Labels labels,
         double y)
     {
-        var font = new XFont(DejaVuFontResolver.FamilyName, 9, XFontStyle.Bold);
+        var font = new XFont(DejaVuFontResolver.FamilyName, 9, XFontStyleEx.Bold);
         var usableWidth = page.Width.Point - 2 * Margin;
         var x = Margin;
 
@@ -237,7 +237,7 @@ public class ReservationDayPdfService : IReservationDayPdfService
 
     private static void DrawFooters(PdfDocument document, Labels labels)
     {
-        var font = new XFont(DejaVuFontResolver.FamilyName, 8, XFontStyle.Regular);
+        var font = new XFont(DejaVuFontResolver.FamilyName, 8, XFontStyleEx.Regular);
         for (var index = 0; index < document.PageCount; index++)
         {
             using var gfx = XGraphics.FromPdfPage(document.Pages[index], XGraphicsPdfPageOptions.Append);

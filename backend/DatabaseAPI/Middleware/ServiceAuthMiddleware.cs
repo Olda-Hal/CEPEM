@@ -2,13 +2,23 @@ namespace DatabaseAPI.Middleware;
 
 /// <summary>
 /// Requires a shared service key on every request to DatabaseAPI.
-/// Only HealthcareAPI (which derives X-Actor-* headers from validated JWT
-/// claims) should ever call this service; the key prevents anything else
-/// that reaches the container network from impersonating a caller.
+///
+/// Two keys are supported:
+/// <list type="bullet">
+/// <item><c>SERVICE_AUTH_KEY</c> — the gateway key. HealthcareAPI derives
+/// X-Actor-* headers from validated JWT claims, so this key may call every
+/// endpoint.</item>
+/// <item><c>PUBLIC_SERVICE_KEY</c> — a scoped key for public website backends.
+/// It may only call <c>/api/public/*</c>, which never exposes staff or patient
+/// data.</item>
+/// </list>
+/// If the public key is not configured, the gateway key is the only accepted
+/// key (backward compatible, but the website would then need the broad key).
 /// </summary>
 public class ServiceAuthMiddleware
 {
     private const string ServiceKeyHeader = "X-Service-Key";
+    private const string PublicPathPrefix = "/api/public";
 
     private static readonly string[] ExemptPaths =
     {
@@ -37,25 +47,60 @@ public class ServiceAuthMiddleware
             return;
         }
 
-        var expectedKey = configuration["ServiceAuth:Key"]
+        var gatewayKey = configuration["ServiceAuth:Key"]
             ?? Environment.GetEnvironmentVariable("SERVICE_AUTH_KEY");
-        if (string.IsNullOrWhiteSpace(expectedKey))
+        var publicKey = configuration["ServiceAuth:PublicKey"]
+            ?? Environment.GetEnvironmentVariable("PUBLIC_SERVICE_KEY");
+
+        if (string.IsNullOrWhiteSpace(gatewayKey) && string.IsNullOrWhiteSpace(publicKey))
         {
-            // Fail closed: no key configured means nobody can call the API
+            // Fail closed: no key configured means nobody can call the API.
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             await context.Response.WriteAsJsonAsync(new { error = "Service auth is not configured" });
             return;
         }
 
         var providedKey = context.Request.Headers[ServiceKeyHeader].FirstOrDefault();
-        if (string.IsNullOrEmpty(providedKey) || !CryptographicFixedTimeEquals(providedKey, expectedKey))
+        if (string.IsNullOrEmpty(providedKey))
         {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsJsonAsync(new { error = "Unauthorized service call" });
+            await UnauthorizedAsync(context);
             return;
         }
 
-        await _next(context);
+        if (!string.IsNullOrWhiteSpace(gatewayKey) &&
+            CryptographicFixedTimeEquals(providedKey, gatewayKey))
+        {
+            await _next(context);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(publicKey) &&
+            CryptographicFixedTimeEquals(providedKey, publicKey))
+        {
+            if (IsPublicPath(path))
+            {
+                await _next(context);
+                return;
+            }
+
+            // A valid public key outside the public surface is a policy
+            // violation, not a bad credential.
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { error = "Public key is limited to /api/public" });
+            return;
+        }
+
+        await UnauthorizedAsync(context);
+    }
+
+    private static bool IsPublicPath(string path) =>
+        path.Equals(PublicPathPrefix, StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith(PublicPathPrefix + "/", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task UnauthorizedAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        await context.Response.WriteAsJsonAsync(new { error = "Unauthorized service call" });
     }
 
     private static bool CryptographicFixedTimeEquals(string a, string b)
