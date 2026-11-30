@@ -70,6 +70,8 @@ builder.Services.AddTransient<HealthcareAPI.Handlers.AuthenticationHandler>();
 
 // Add HttpClient for DatabaseAPI communication
 var databaseApiUrl = builder.Configuration["DatabaseApiUrl"]
+    // appsettings files (including the test project's) use the nested form.
+    ?? builder.Configuration["DatabaseAPI:BaseUrl"]
     ?? Environment.GetEnvironmentVariable("DATABASE_API_URL")
     ?? "http://database-api:5001";
 
