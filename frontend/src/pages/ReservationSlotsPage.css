@@ -468,3 +468,23 @@
   border-radius: 6px;
   background: var(--color-background-secondary);
 }
+
+.allowed-type-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.35rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.allowed-type-option {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: normal;
+}
+
+.allowed-types-cell {
+  max-width: 18rem;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+}

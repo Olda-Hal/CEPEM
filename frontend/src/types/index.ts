@@ -637,6 +637,9 @@ export interface ReservationSlot {
   personName?: string;
   examinationTypeId?: number;
   examinationTypeName?: string;
+  /** Types that may be booked into this slot; empty means any type. */
+  allowedExaminationTypes?: ExaminationType[];
+  allowsAnyExaminationType?: boolean;
   startDateTime: string;
   endDateTime: string;
   publicNote?: string;
@@ -652,11 +655,14 @@ export interface CreateReservationSlotItemRequest {
   publicNote?: string;
   internalNote?: string;
   status?: ReservationSlotStatus;
+  allowedExaminationTypeIds?: number[];
 }
 
 export interface CreateReservationSlotsRequest {
   hospitalId: number;
   slots: CreateReservationSlotItemRequest[];
+  allowedExaminationTypeIds?: number[];
+  language?: string;
 }
 
 export interface UpdateReservationSlotRequest {
@@ -665,6 +671,9 @@ export interface UpdateReservationSlotRequest {
   publicNote?: string;
   internalNote?: string;
   status?: ReservationSlotStatus;
+  /** Undefined keeps the current set; [] clears it to "any type". */
+  allowedExaminationTypeIds?: number[];
+  language?: string;
 }
 
 export interface BlockReservationSlotPersonRequest {

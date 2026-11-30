@@ -188,6 +188,7 @@
     "fallbackHospital": "Nemocnice č. {{id}}",
     "viewDay": "Zobrazený den",
     "noPublicNote": "Bez veřejné poznámky",
+    "anyExaminationType": "Všechna vyšetření",
     "stats": {
       "total": "Slotů celkem",
       "available": "Volné",
@@ -210,6 +211,8 @@
       "publicNote": "Veřejná poznámka",
       "internalNote": "Interní poznámka",
       "initialStatus": "Výchozí stav",
+      "allowedTypes": "Povolená vyšetření",
+      "allowedTypesHint": "Nechte prázdné pro povolení všech typů. Jinak slot nabídne jen vybrané typy.",
       "generateButton": "Vygenerovat sloty"
     },
     "copy": {
@@ -230,6 +233,7 @@
       "email": "Email",
       "examinationType": "Typ vyšetření",
       "selectExaminationType": "Vyberte typ vyšetření",
+      "restrictedTypesHint": "Tento slot nabízí jen omezený výběr vyšetření.",
       "blockButton": "Blokovat vybraný slot",
       "patientMode": "Způsob zadání pacienta",
       "existingPatient": "Existující pacient",
@@ -250,6 +254,7 @@
       "status": "Stav",
       "patient": "Pacient",
       "examination": "Vyšetření",
+      "allowedTypes": "Povolená vyšetření",
       "publicNote": "Veřejná poznámka",
       "internalNote": "Interní poznámka",
       "actions": "Akce",
@@ -266,6 +271,8 @@
       "publicNote": "Veřejná poznámka",
       "internalNote": "Interní poznámka",
       "status": "Stav",
+      "allowedTypes": "Povolená vyšetření",
+      "allowedTypesHint": "Prázdný výběr znamená všechna vyšetření.",
       "saveButton": "Uložit změny",
       "releaseButton": "Uvolnit slot",
       "deleteButton": "Smazat slot"

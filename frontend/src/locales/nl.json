@@ -188,6 +188,7 @@
     "fallbackHospital": "Ziekenhuis #{{id}}",
     "viewDay": "Bekeken dag",
     "noPublicNote": "Geen openbare notitie",
+    "anyExaminationType": "Alle onderzoeken",
     "stats": {
       "total": "Totaal aantal tijdsloten",
       "available": "Beschikbaar",
@@ -210,6 +211,8 @@
       "publicNote": "Openbare notitie",
       "internalNote": "Interne notitie",
       "initialStatus": "Initiële status",
+      "allowedTypes": "Toegestane onderzoeken",
+      "allowedTypesHint": "Laat leeg om alle typen toe te staan. Anders biedt het tijdslot alleen de geselecteerde typen aan.",
       "generateButton": "Genereer tijdsloten"
     },
     "copy": {
@@ -230,6 +233,7 @@
       "email": "E-mail",
       "examinationType": "Onderzoekstype",
       "selectExaminationType": "Selecteer type onderzoek",
+      "restrictedTypesHint": "Dit tijdslot biedt slechts een beperkte selectie onderzoeken aan.",
       "blockButton": "Blokkeer het geselecteerde tijdslot",
       "patientMode": "Wijze van patiëntinvoer",
       "existingPatient": "Bestaande patiënt",
@@ -250,6 +254,7 @@
       "status": "Status",
       "patient": "Patiënt",
       "examination": "Onderzoek",
+      "allowedTypes": "Toegestane onderzoeken",
       "publicNote": "Openbare notitie",
       "internalNote": "Interne notitie",
       "actions": "Acties",
@@ -266,6 +271,8 @@
       "publicNote": "Openbare notitie",
       "internalNote": "Interne notitie",
       "status": "Status",
+      "allowedTypes": "Toegestane onderzoeken",
+      "allowedTypesHint": "Een lege selectie betekent alle onderzoeken.",
       "saveButton": "Opslaan wijzigingen",
       "releaseButton": "Publiceer tijdsleuf",
       "deleteButton": "Verwijder tijdsleuf"

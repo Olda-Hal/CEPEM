@@ -6,6 +6,7 @@ import {
   CreateReservationSlotItemRequest,
   CreateReservationSlotsRequest,
   CopyReservationSlotsDayRequest,
+  ExaminationType,
   ReservationSlotStatus
 } from '../../types';
 
@@ -22,6 +23,8 @@ interface SlotCreationPanelProps {
   hospitalId: string;
   /** The day currently displayed; the copy-day target and the create-day result navigate to it */
   targetDate: string;
+  /** Types offered by the centre; the generated slots may be narrowed to a subset. */
+  examinationTypes: ExaminationType[];
   onDateChange: (date: string) => void;
   onSlotsChanged: () => void | Promise<void>;
 }
@@ -30,10 +33,11 @@ interface SlotCreationPanelProps {
 export const SlotCreationPanel: React.FC<SlotCreationPanelProps> = ({
   hospitalId,
   targetDate,
+  examinationTypes,
   onDateChange,
   onSlotsChanged
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const toast = useToast();
 
   const [slotDate, setSlotDate] = useState(targetDate);
@@ -43,6 +47,7 @@ export const SlotCreationPanel: React.FC<SlotCreationPanelProps> = ({
   const [slotPublicNote, setSlotPublicNote] = useState('');
   const [slotInternalNote, setSlotInternalNote] = useState('');
   const [slotInitialStatus, setSlotInitialStatus] = useState<ReservationSlotStatus>('AVAILABLE');
+  const [allowedTypeIds, setAllowedTypeIds] = useState<number[]>([]);
   const [copySourceDate, setCopySourceDate] = useState(targetDate);
   const [copyPreserveStatus, setCopyPreserveStatus] = useState(false);
 
@@ -95,7 +100,9 @@ export const SlotCreationPanel: React.FC<SlotCreationPanelProps> = ({
 
     const request: CreateReservationSlotsRequest = {
       hospitalId: Number(hospitalId),
-      slots: slotItems
+      slots: slotItems,
+      allowedExaminationTypeIds: allowedTypeIds.length > 0 ? allowedTypeIds : undefined,
+      language: i18n.language
     };
 
     try {
@@ -207,6 +214,28 @@ export const SlotCreationPanel: React.FC<SlotCreationPanelProps> = ({
             <option value="UNAVAILABLE">{t('reservationSlots.status.unavailable')}</option>
           </select>
         </label>
+        <div className="full-width">
+          <span>{t('reservationSlots.create.allowedTypes')}</span>
+          <p className="booking-hint">{t('reservationSlots.create.allowedTypesHint')}</p>
+          <div className="allowed-type-list">
+            {examinationTypes.map((type) => (
+              <label key={type.id} className="allowed-type-option">
+                <input
+                  type="checkbox"
+                  checked={allowedTypeIds.includes(type.id)}
+                  onChange={(event) =>
+                    setAllowedTypeIds((current) =>
+                      event.target.checked
+                        ? [...current, type.id]
+                        : current.filter((id) => id !== type.id)
+                    )
+                  }
+                />
+                <span>{type.name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
       </div>
 
       <button className="primary-button" onClick={handleCreateDailySlots} disabled={!hospitalId}>

@@ -53,6 +53,7 @@ export const ReservationSlotsPage: React.FC = () => {
   const [editPublicNote, setEditPublicNote] = useState('');
   const [editInternalNote, setEditInternalNote] = useState('');
   const [editStatus, setEditStatus] = useState<ReservationSlotStatus>('AVAILABLE');
+  const [editAllowedTypeIds, setEditAllowedTypeIds] = useState<number[]>([]);
 
   // Reservation slots belong to center/country administration: Center Admin
   // manages their own centers, Country Admin all centers in their countries.
@@ -72,8 +73,24 @@ export const ReservationSlotsPage: React.FC = () => {
     }
   });
 
+  // The centre's own examination types are the menu for its slots. When the
+  // centre has none configured yet, fall back to the global catalogue.
+  const { data: hospitalExaminationTypes } = useQuery({
+    queryKey: ['hospital-examination-types', selectedHospitalId, i18n.language],
+    queryFn: () =>
+      apiClient.get<ExaminationType[]>(
+        `/api/hospitals/${selectedHospitalId}/examination-types?language=${encodeURIComponent(i18n.language)}`
+      ),
+    enabled: !!selectedHospitalId
+  });
+
   const hospitals = initialData?.hospitals ?? [];
-  const examinationTypes = initialData?.examinationTypes ?? [];
+  const examinationTypes = useMemo(() => {
+    const hospitalTypes = hospitalExaminationTypes ?? [];
+    return hospitalTypes.length > 0
+      ? hospitalTypes
+      : initialData?.examinationTypes ?? [];
+  }, [hospitalExaminationTypes, initialData?.examinationTypes]);
 
   useEffect(() => {
     const firstHospital = hospitals[0];
@@ -83,13 +100,13 @@ export const ReservationSlotsPage: React.FC = () => {
   }, [hospitals, selectedHospitalId]);
 
   const slotsQuery = useQuery({
-    queryKey: ['reservation-slots', selectedHospitalId, selectedDate],
+    queryKey: ['reservation-slots', selectedHospitalId, selectedDate, i18n.language],
     queryFn: async () => {
       const from = createLocalDateTime(selectedDate, '00:00');
       const to = new Date(from);
       to.setDate(to.getDate() + 1);
       return apiClient.get<ReservationSlot[]>(
-        `/api/reservations/slots/hospital/${selectedHospitalId}?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`
+        `/api/reservations/slots/hospital/${selectedHospitalId}?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&language=${encodeURIComponent(i18n.language)}`
       );
     },
     enabled: !!selectedHospitalId
@@ -133,12 +150,16 @@ export const ReservationSlotsPage: React.FC = () => {
       setEditPublicNote('');
       setEditInternalNote('');
       setEditStatus('AVAILABLE');
+      setEditAllowedTypeIds([]);
       return;
     }
 
     setEditPublicNote(selectedSlot.publicNote ?? '');
     setEditInternalNote(selectedSlot.internalNote ?? '');
     setEditStatus(selectedSlot.status);
+    setEditAllowedTypeIds(
+      selectedSlot.allowedExaminationTypes?.map((type) => type.id) ?? []
+    );
   }, [selectedSlot]);
 
   const availableSlots = useMemo(
@@ -190,7 +211,9 @@ export const ReservationSlotsPage: React.FC = () => {
     const request: UpdateReservationSlotRequest = {
       publicNote: editPublicNote,
       internalNote: editInternalNote,
-      status: editStatus
+      status: editStatus,
+      allowedExaminationTypeIds: editAllowedTypeIds,
+      language: i18n.language
     };
 
     try {
@@ -264,6 +287,13 @@ export const ReservationSlotsPage: React.FC = () => {
       toast.error(errorMessage);
       console.error(t('reservationSlots.errors.confirmFailed'), error);
     }
+  };
+
+  const formatAllowedTypes = (slot: ReservationSlot) => {
+    const names = slot.allowedExaminationTypes?.map((type) => type.name).filter(Boolean) ?? [];
+    return names.length > 0
+      ? names.join(', ')
+      : t('reservationSlots.anyExaminationType');
   };
 
   const handleRejectSlot = async (slotId: number) => {
@@ -355,6 +385,7 @@ export const ReservationSlotsPage: React.FC = () => {
             <SlotCreationPanel
               hospitalId={selectedHospitalId}
               targetDate={selectedDate}
+              examinationTypes={examinationTypes}
               onDateChange={setSelectedDate}
               onSlotsChanged={async () => {
                 setSelectedSlotId(null);
@@ -396,6 +427,7 @@ export const ReservationSlotsPage: React.FC = () => {
                   <th>{t('reservationSlots.table.status')}</th>
                   <th>{t('reservationSlots.table.patient')}</th>
                   <th>{t('reservationSlots.table.examination')}</th>
+                  <th>{t('reservationSlots.table.allowedTypes')}</th>
                   <th>{t('reservationSlots.table.publicNote')}</th>
                   {canReviewSlots && <th>{t('reservationSlots.table.internalNote')}</th>}
                   <th>{t('reservationSlots.table.actions')}</th>
@@ -409,14 +441,14 @@ export const ReservationSlotsPage: React.FC = () => {
                       className="skeleton-row"
                       data-testid="slots-skeleton-row"
                     >
-                      <td colSpan={canReviewSlots ? 7 : 6}>
+                      <td colSpan={canReviewSlots ? 8 : 7}>
                         <div className="skeleton-line" />
                       </td>
                     </tr>
                   ))
                 ) : sortedSlots.length === 0 ? (
                   <tr>
-                    <td colSpan={canReviewSlots ? 7 : 6} className="empty-row">
+                    <td colSpan={canReviewSlots ? 8 : 7} className="empty-row">
                       {t('reservationSlots.table.noSlots')}
                     </td>
                   </tr>
@@ -442,6 +474,7 @@ export const ReservationSlotsPage: React.FC = () => {
                         </td>
                         <td>{slot.personName || '-'}</td>
                         <td>{slot.examinationTypeName || '-'}</td>
+                        <td className="allowed-types-cell">{formatAllowedTypes(slot)}</td>
                         <td>{slot.publicNote || '-'}</td>
                         {canReviewSlots && <td>{slot.internalNote || '-'}</td>}
                         <td>
@@ -497,7 +530,7 @@ export const ReservationSlotsPage: React.FC = () => {
                     return [
                       slotRow,
                       <tr key={`${slot.id}-editor`} className="slot-editor-row">
-                        <td colSpan={canReviewSlots ? 7 : 6} className="slot-editor-cell">
+                        <td colSpan={canReviewSlots ? 8 : 7} className="slot-editor-cell">
                           <div className="slot-editor">
                             <div className="panel-header">
                               <h3>{t('reservationSlots.editor.title')}</h3>
@@ -553,6 +586,30 @@ export const ReservationSlotsPage: React.FC = () => {
                                   </option>
                                 </select>
                               </label>
+                              <div className="full-width">
+                                <span>{t('reservationSlots.editor.allowedTypes')}</span>
+                                <p className="booking-hint">
+                                  {t('reservationSlots.editor.allowedTypesHint')}
+                                </p>
+                                <div className="allowed-type-list">
+                                  {examinationTypes.map((type) => (
+                                    <label key={type.id} className="allowed-type-option">
+                                      <input
+                                        type="checkbox"
+                                        checked={editAllowedTypeIds.includes(type.id)}
+                                        onChange={(event) =>
+                                          setEditAllowedTypeIds((current) =>
+                                            event.target.checked
+                                              ? [...current, type.id]
+                                              : current.filter((id) => id !== type.id)
+                                          )
+                                        }
+                                      />
+                                      <span>{type.name}</span>
+                                    </label>
+                                  ))}
+                                </div>
+                              </div>
                             </div>
 
                             <div className="action-stack slot-editor-actions">

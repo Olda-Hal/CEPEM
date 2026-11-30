@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient, ApiError } from '../../utils/api';
 import { useToast } from '../../contexts/ToastContext';
@@ -41,6 +41,29 @@ export const BookingPanel: React.FC<BookingPanelProps> = ({
   const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState('');
   const [examinationTypeId, setExaminationTypeId] = useState('');
+
+  // A slot may restrict which examination types can be booked into it.
+  const allowedTypeIds = useMemo(
+    () => new Set((selectedSlot?.allowedExaminationTypes ?? []).map((type) => type.id)),
+    [selectedSlot]
+  );
+
+  const selectableExaminationTypes = useMemo(
+    () =>
+      allowedTypeIds.size > 0
+        ? examinationTypes.filter((type) => allowedTypeIds.has(type.id))
+        : examinationTypes,
+    [allowedTypeIds, examinationTypes]
+  );
+
+  useEffect(() => {
+    if (
+      examinationTypeId &&
+      !selectableExaminationTypes.some((type) => String(type.id) === examinationTypeId)
+    ) {
+      setExaminationTypeId('');
+    }
+  }, [examinationTypeId, selectableExaminationTypes]);
 
   useEffect(() => {
     const term = patientQuery.trim();
@@ -283,12 +306,15 @@ export const BookingPanel: React.FC<BookingPanelProps> = ({
             onChange={(event) => setExaminationTypeId(event.target.value)}
           >
             <option value="">{t('reservationSlots.request.selectExaminationType')}</option>
-            {examinationTypes.map((type) => (
+            {selectableExaminationTypes.map((type) => (
               <option key={type.id} value={type.id}>
                 {type.name}
               </option>
             ))}
           </select>
+          {allowedTypeIds.size > 0 && (
+            <p className="booking-hint">{t('reservationSlots.request.restrictedTypesHint')}</p>
+          )}
         </label>
       </div>
 

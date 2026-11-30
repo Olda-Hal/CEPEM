@@ -188,6 +188,7 @@
     "fallbackHospital": "Hospital #{{id}}",
     "viewDay": "Viewed day",
     "noPublicNote": "No public note",
+    "anyExaminationType": "All examinations",
     "stats": {
       "total": "Total slots",
       "available": "Available",
@@ -210,6 +211,8 @@
       "publicNote": "Public note",
       "internalNote": "Internal note",
       "initialStatus": "Initial status",
+      "allowedTypes": "Allowed examinations",
+      "allowedTypesHint": "Leave empty to allow every type. Otherwise the slot offers only the selected types.",
       "generateButton": "Generate slots"
     },
     "copy": {
@@ -230,6 +233,7 @@
       "email": "Email",
       "examinationType": "Examination type",
       "selectExaminationType": "Select examination type",
+      "restrictedTypesHint": "This slot offers only a restricted set of examinations.",
       "blockButton": "Block selected slot",
       "patientMode": "Patient entry mode",
       "existingPatient": "Existing patient",
@@ -250,6 +254,7 @@
       "status": "Status",
       "patient": "Patient",
       "examination": "Examination",
+      "allowedTypes": "Allowed examinations",
       "publicNote": "Public note",
       "internalNote": "Internal note",
       "actions": "Actions",
@@ -266,6 +271,8 @@
       "publicNote": "Public note",
       "internalNote": "Internal note",
       "status": "Status",
+      "allowedTypes": "Allowed examinations",
+      "allowedTypesHint": "An empty selection means every examination.",
       "saveButton": "Save changes",
       "releaseButton": "Release slot",
       "deleteButton": "Delete slot"
