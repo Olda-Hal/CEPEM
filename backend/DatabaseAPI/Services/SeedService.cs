@@ -785,6 +785,8 @@ namespace DatabaseAPI.Services
                 "patients.export",
                 "events.read", "events.write",
                 "hospitals.read", "hospitals.write",
+                // Centre admins need the centre's type list to book slots.
+                "examinationtypes.read",
                 "examinationrooms.read", "examinationrooms.write",
                 "reservations.read", "reservations.write",
                 "examinations.read", "examinations.export"

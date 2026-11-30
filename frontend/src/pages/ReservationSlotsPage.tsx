@@ -73,7 +73,11 @@ export const ReservationSlotsPage: React.FC = () => {
     queryFn: async () => {
       const [hospitals, examinationTypes] = await Promise.all([
         apiClient.get<Hospital[]>('/api/hospitals'),
-        apiClient.get<ExaminationType[]>(`/api/examinationtypes?language=${i18n.language}`)
+        // The centre type list is optional for the page; a role without
+        // examinationtypes.read must still be able to open the slot planner.
+        apiClient
+          .get<ExaminationType[]>(`/api/examinationtypes?language=${i18n.language}`)
+          .catch(() => [] as ExaminationType[])
       ]);
       return { hospitals, examinationTypes };
     }
@@ -84,9 +88,11 @@ export const ReservationSlotsPage: React.FC = () => {
   const { data: hospitalExaminationTypes } = useQuery({
     queryKey: ['hospital-examination-types', selectedHospitalId, i18n.language],
     queryFn: () =>
-      apiClient.get<ExaminationType[]>(
-        `/api/hospitals/${selectedHospitalId}/examination-types?language=${encodeURIComponent(i18n.language)}`
-      ),
+      apiClient
+        .get<ExaminationType[]>(
+          `/api/hospitals/${selectedHospitalId}/examination-types?language=${encodeURIComponent(i18n.language)}`
+        )
+        .catch(() => [] as ExaminationType[]),
     enabled: !!selectedHospitalId
   });
 
