@@ -14,6 +14,7 @@ zůstávají pouze otevřené úkoly a nápady.
 
 ## Technický dluh a nálezy
 
+- **Bezpečnostní audit (2026-12-01)** — nálezy a doporučení v `SECURITY_AUDIT.md`; prioritně SEC-02 (anti-spam), SEC-03 (TLS/headers webu) a SEC-04 (GDPR/pending PII).
 - `theme-overrides.css` postupně rozebrat — je to globální `!important` kladivo držící theming pohromadě; cíl: per-component theme tokeny.
 - Audit log: staré záznamy nemají uživatele/metodu/status (v tabulce jen „—“) — nové záznamy uživatele mají (opraveno pořadí middleware + service key), zbývá zvážit backfill starých řádků nebo lepší render.
 - DB hygiena: v tabulkách zaměstnanců jsou záznamy s UUID UID („Admin User“) a ve správě rolí bezjmenná role; skript na sjednocení + UNIQUE ochrana před duplicitními rolemi.
