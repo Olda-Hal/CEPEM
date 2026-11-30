@@ -904,7 +904,7 @@ public class ReservationSlotsController : ControllerBase
             EndDateTime = SlotTime.AsUtc(slot.EndDateTime),
             PublicNote = slot.PublicNote,
             InternalNote = slot.InternalNote,
-            Status = slot.Status.ToString(),
+            Status = slot.Status.ToString().ToUpperInvariant(),
             CreatedAt = SlotTime.AsUtc(slot.CreatedAt),
             UpdatedAt = SlotTime.AsUtc(slot.UpdatedAt)
         };

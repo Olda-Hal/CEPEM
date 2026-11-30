@@ -209,7 +209,7 @@ public class PublicReservationsController : ControllerBase
                 BookingOutcomeKind.Success => Ok(new PublicBookingResultDto
                 {
                     SlotId = outcome.Slot!.Id,
-                    Status = outcome.Slot.Status.ToString(),
+                    Status = outcome.Slot.Status.ToString().ToUpperInvariant(),
                     StartDateTime = SlotTime.AsUtc(outcome.Slot.StartDateTime),
                     EndDateTime = SlotTime.AsUtc(outcome.Slot.EndDateTime),
                     ExaminationTypeId = outcome.Slot.ExaminationTypeId ?? request.ExaminationTypeId,

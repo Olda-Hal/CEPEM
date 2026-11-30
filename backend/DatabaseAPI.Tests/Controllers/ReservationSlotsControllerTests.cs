@@ -349,7 +349,7 @@ public class ReservationSlotsControllerTests : IDisposable
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var slots = Assert.IsType<List<ReservationSlotDto>>(ok.Value);
         Assert.Single(slots);
-        Assert.Equal("Blocked", slots[0].Status);
+        Assert.Equal("BLOCKED", slots[0].Status);
     }
 
     [Fact]
@@ -389,7 +389,7 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
-        Assert.Equal("Blocked", dto.Status);
+        Assert.Equal("BLOCKED", dto.Status);
         Assert.Equal("Eva Kralova", dto.PersonName);
         Assert.Equal("Mamograf", dto.ExaminationTypeName);
     }
@@ -554,7 +554,7 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
-        Assert.Equal("Reserved", dto.Status);
+        Assert.Equal("RESERVED", dto.Status);
         Assert.Equal(doctor.Id, dto.DoctorId);
     }
 
@@ -666,7 +666,7 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
-        Assert.Equal("Available", dto.Status);
+        Assert.Equal("AVAILABLE", dto.Status);
         Assert.Null(dto.PersonId);
         Assert.Null(dto.ExaminationTypeId);
     }
@@ -692,7 +692,7 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
-        Assert.Equal("Available", dto.Status);
+        Assert.Equal("AVAILABLE", dto.Status);
         Assert.Null(dto.PersonId);
         Assert.Null(dto.DoctorId);
         Assert.Null(dto.ExaminationTypeId);
@@ -764,7 +764,7 @@ public class ReservationSlotsControllerTests : IDisposable
         Assert.True(copied[0].StartDateTime < _base.AddDays(8));
         Assert.Equal(slot1.PublicNote ?? copied[0].PublicNote, copied[0].PublicNote);
         // Blocked/Reserved slots are always copied as Available (fresh day, no people copied)
-        Assert.All(copied, dto => Assert.Equal("Available", dto.Status));
+        Assert.All(copied, dto => Assert.Equal("AVAILABLE", dto.Status));
         Assert.All(copied, dto => Assert.Null(dto.PersonId));
     }
 
@@ -783,7 +783,7 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var copied = Assert.IsType<List<ReservationSlotDto>>(ok.Value);
-        Assert.Equal("Unavailable", copied[0].Status);
+        Assert.Equal("UNAVAILABLE", copied[0].Status);
     }
 
     // ---- Update / Delete ----
@@ -806,7 +806,7 @@ public class ReservationSlotsControllerTests : IDisposable
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
         Assert.Equal(_base.AddHours(2), dto.StartDateTime);
         Assert.Equal("changed", dto.PublicNote);
-        Assert.Equal("Unavailable", dto.Status);
+        Assert.Equal("UNAVAILABLE", dto.Status);
     }
 
     [Fact]
@@ -944,7 +944,7 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var created = Assert.IsType<List<ReservationSlotDto>>(ok.Value);
-        Assert.Equal("Available", created[0].Status);
+        Assert.Equal("AVAILABLE", created[0].Status);
     }
 
     // ---- Actor scope (Center Admin own centers / Country Admin countries) ----
@@ -1283,7 +1283,7 @@ public class ReservationSlotsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
-        Assert.Equal("Blocked", dto.Status);
+        Assert.Equal("BLOCKED", dto.Status);
         Assert.Equal(allowed, dto.ExaminationTypeId);
     }
 }

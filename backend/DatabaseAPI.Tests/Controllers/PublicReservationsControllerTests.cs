@@ -171,7 +171,7 @@ public class PublicReservationsControllerTests : IDisposable
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var dto = Assert.IsType<PublicBookingResultDto>(ok.Value);
-        Assert.Equal("Blocked", dto.Status);
+        Assert.Equal("BLOCKED", dto.Status);
         Assert.Equal(allowed, dto.ExaminationTypeId);
     }
 
