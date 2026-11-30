@@ -254,9 +254,11 @@ public class PublicReservationsController : ControllerBase
                 .Select(entry => new PublicExaminationTypeDto
                 {
                     Id = entry.ExaminationTypeId,
-                    Name = TranslationSelector.Pick(entry.NameTranslation, language)
-                        ?? $"#{entry.ExaminationTypeId}"
+                    Name = TranslationSelector.Pick(entry.NameTranslation, language) ?? string.Empty
                 })
+                // Match the staff catalogue: a type without any name is not
+                // offered to patients (it would render as "#id").
+                .Where(type => !string.IsNullOrWhiteSpace(type.Name))
                 .OrderBy(type => type.Name)
                 .ToList();
         }
@@ -270,8 +272,9 @@ public class PublicReservationsController : ControllerBase
             .Select(type => new PublicExaminationTypeDto
             {
                 Id = type.Id,
-                Name = TranslationSelector.Pick(type.NameTranslation, language) ?? $"#{type.Id}"
+                Name = TranslationSelector.Pick(type.NameTranslation, language) ?? string.Empty
             })
+            .Where(type => !string.IsNullOrWhiteSpace(type.Name))
             .OrderBy(type => type.Name)
             .ToList();
     }
