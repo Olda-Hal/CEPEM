@@ -60,6 +60,9 @@ const ReservationSlotsPage = React.lazy(() =>
     return { default: m.ReservationSlotsPage };
   })
 );
+const ReservationRequestsPage = React.lazy(() => import('./pages/ReservationRequestsPage'));
+const ReservationSlotCreatePage = React.lazy(() => import('./pages/ReservationSlotCreatePage'));
+const ReservationSlotCopyPage = React.lazy(() => import('./pages/ReservationSlotCopyPage'));
 const ExaminationsPage = React.lazy(() =>
   import('./pages/ExaminationsPage').then((m) => {
     return { default: m.ExaminationsPage };
@@ -276,6 +279,30 @@ function App() {
                         element={
                           <RoleRoute roles={['Center Admin', 'Country Admin']}>
                             <ReservationSlotsPage />
+                          </RoleRoute>
+                        }
+                      />
+                      <Route
+                        path="/reservations/requests"
+                        element={
+                          <RoleRoute roles={['Center Admin', 'Country Admin']}>
+                            <ReservationRequestsPage />
+                          </RoleRoute>
+                        }
+                      />
+                      <Route
+                        path="/reservations/create"
+                        element={
+                          <RoleRoute roles={['Center Admin', 'Country Admin']}>
+                            <ReservationSlotCreatePage />
+                          </RoleRoute>
+                        }
+                      />
+                      <Route
+                        path="/reservations/copy"
+                        element={
+                          <RoleRoute roles={['Center Admin', 'Country Admin']}>
+                            <ReservationSlotCopyPage />
                           </RoleRoute>
                         }
                       />

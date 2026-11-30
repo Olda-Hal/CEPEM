@@ -644,6 +644,30 @@ public class ReservationSlotsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateSlot_ForPendingRequest_KeepsPendingContactOnNoteEdit()
+    {
+        var hospitalId = SeedHospital();
+        var slot = SeedSlot(hospitalId, _base, _base.AddHours(1), status: SlotStatus.Blocked);
+        slot.PendingFirstName = "Anna";
+        slot.PendingLastName = "Dvorakova";
+        slot.PendingEmail = "anna@example.com";
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.UpdateSlot(slot.Id, new UpdateReservationSlotRequest
+        {
+            PublicNote = "changed",
+            Status = "BLOCKED"
+        });
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var dto = Assert.IsType<ReservationSlotDto>(ok.Value);
+        Assert.Equal("BLOCKED", dto.Status);
+        Assert.True(dto.HasPendingPerson);
+        Assert.Equal("anna@example.com", dto.PendingPersonEmail);
+        Assert.Equal("changed", dto.PublicNote);
+    }
+
+    [Fact]
     public async Task ConfirmSlot_SendsConfirmedTemplateToThePerson()
     {
         var hospitalId = SeedHospital();

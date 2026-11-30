@@ -180,6 +180,28 @@
   },
   "reservationSlots": {
     "title": "Reservation Slots",
+    "nav": {
+      "label": "Reservation section",
+      "overview": "Overview",
+      "requests": "Requests",
+      "create": "Create slots",
+      "copy": "Copy day"
+    },
+    "pageTitles": {
+      "overview": "Reservation slots overview",
+      "requests": "Reservation requests",
+      "create": "Create slots",
+      "copy": "Copy slots"
+    },
+    "pageDescriptions": {
+      "overview": "Daily slot overview, request confirmation and the staff day list export.",
+      "requests": "Unconfirmed requests from the public website. Confirming one creates the patient and sends the confirmation.",
+      "create": "Generate a sequence of slots for a selected day and time range.",
+      "copy": "Copy slots from another day, including the allowed examination types."
+    },
+    "toolbar": {
+      "downloadPdf": "Download day PDF"
+    },
     "eyebrow": "Slot Planning",
     "heroTitle": "Manage daily reservation slots",
     "heroDescription": "Create availability windows, copy days and process blocked requests.",
@@ -249,6 +271,16 @@
       "loading": "Loading slots...",
       "loaded": "{{count}} slots for {{day}}"
     },
+    "requests": {
+      "from": "From",
+      "to": "To",
+      "overview": "Unconfirmed requests",
+      "loaded": "{{count}} requests to confirm",
+      "empty": "No unconfirmed requests in this range.",
+      "contact": "Contact",
+      "pendingBadge": "Waiting for confirmation",
+      "confirmReject": "Reject this request?"
+    },
     "table": {
       "time": "Time",
       "status": "Status",
@@ -260,6 +292,7 @@
       "actions": "Actions",
       "noSlots": "No slots for selected day",
       "select": "Select",
+      "block": "Block",
       "edit": "Edit",
       "confirm": "Confirm",
       "reject": "Reject",
@@ -305,6 +338,7 @@
       "updateFailed": "Error updating slot.",
       "releaseFailed": "Error releasing slot.",
       "deleteFailed": "Error deleting slot.",
+      "pdfFailed": "Could not generate the PDF.",
       "intakeLinkFailed": "Could not open the intake form.",
       "selectPatient": "Select a patient."
     }

@@ -568,7 +568,9 @@ public class ReservationSlotsController : ControllerBase
                 ? ParseSlotStatus(request.Status)
                 : slot.Status;
 
-            if (newStatus == SlotStatus.Blocked && !slot.PersonId.HasValue)
+            if (newStatus == SlotStatus.Blocked &&
+                !slot.PersonId.HasValue &&
+                !HasPendingContact(slot))
                 return BadRequest("Blocked slot requires a booked person");
 
             if (newStatus == SlotStatus.Reserved && (!slot.PersonId.HasValue || !slot.DoctorId.HasValue))
@@ -1003,6 +1005,10 @@ public class ReservationSlotsController : ControllerBase
 
         await _context.SaveChangesAsync();
     }
+
+    private static bool HasPendingContact(ReservationSlot slot) =>
+        !string.IsNullOrWhiteSpace(slot.PendingFirstName) ||
+        !string.IsNullOrWhiteSpace(slot.PendingLastName);
 
     private static void ClearPendingBooking(ReservationSlot slot)
     {

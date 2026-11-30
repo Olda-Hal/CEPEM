@@ -5,33 +5,17 @@ import { useAuth } from '../contexts/AuthContext';
 import { apiClient, ApiError } from '../utils/api';
 import { hasRole, isAdmin } from '../utils/roles';
 import {
-  BlockReservationSlotRequest,
-  ConfirmReservationSlotRequest,
-  CopyReservationSlotsDayRequest,
-  CreateReservationSlotsRequest,
-  CreateReservationSlotItemRequest,
-  ExaminationType,
-  Hospital,
   ReservationSlot,
-  UpdateReservationSlotRequest,
-  ReservationSlotStatus
+  ReservationSlotStatus,
+  UpdateReservationSlotRequest
 } from '../types';
-void (null as unknown as {
-  a?: BlockReservationSlotRequest;
-  b?: ConfirmReservationSlotRequest;
-  c?: CopyReservationSlotsDayRequest;
-  d?: CreateReservationSlotsRequest;
-  e?: CreateReservationSlotItemRequest;
-}); // keep imports used until panels fully migrate
 import './ReservationSlotsPage.css';
-
-// Local calendar date, not the UTC date (which can be a day off in CET/CEST).
-const formatDateInput = (date: Date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
+import './ReservationsShared.css';
+import { useToast } from '../contexts/ToastContext';
+import { BookingPanel } from '../components/reservations/BookingPanel';
+import { ReservationPageHeader } from '../components/reservations/ReservationPageHeader';
+import { SavedViews } from '../components/SavedViews';
+import { useReservationContext, useReservationExaminationTypes } from '../hooks/useReservationContext';
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat('cs-CZ', { dateStyle: 'medium' }).format(new Date(value));
@@ -41,10 +25,6 @@ const formatTime = (value: string) =>
 
 const createLocalDateTime = (dateValue: string, timeValue: string) =>
   new Date(`${dateValue}T${timeValue}:00`);
-import { useToast } from '../contexts/ToastContext';
-import SlotCreationPanel from '../components/reservations/SlotCreationPanel';
-import BookingPanel from '../components/reservations/BookingPanel';
-import { SavedViews } from '../components/SavedViews';
 
 export const ReservationSlotsPage: React.FC = () => {
   const { user } = useAuth();
@@ -52,9 +32,18 @@ export const ReservationSlotsPage: React.FC = () => {
   const toast = useToast();
   const queryClient = useQueryClient();
 
-  const [selectedHospitalId, setSelectedHospitalId] = useState('');
-  const [selectedDate, setSelectedDate] = useState(formatDateInput(new Date()));
+  const {
+    hospitalId: selectedHospitalId,
+    setHospitalId: setSelectedHospitalId,
+    date: selectedDate,
+    setDate: setSelectedDate,
+    hospitals,
+    hospitalsLoading
+  } = useReservationContext();
+  const { examinationTypes } = useReservationExaminationTypes(selectedHospitalId);
+
   const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null);
+  const [bookingModalOpen, setBookingModalOpen] = useState(false);
 
   const [editPublicNote, setEditPublicNote] = useState('');
   const [editInternalNote, setEditInternalNote] = useState('');
@@ -66,50 +55,6 @@ export const ReservationSlotsPage: React.FC = () => {
   const canManageSlots =
     isAdmin(user) || hasRole(user, 'Center Admin') || hasRole(user, 'Country Admin');
   const canReviewSlots = canManageSlots;
-  const canCreateSlots = canManageSlots;
-
-  const { data: initialData } = useQuery({
-    queryKey: ['reservation-slots-lookup', i18n.language],
-    queryFn: async () => {
-      const [hospitals, examinationTypes] = await Promise.all([
-        apiClient.get<Hospital[]>('/api/hospitals'),
-        // The centre type list is optional for the page; a role without
-        // examinationtypes.read must still be able to open the slot planner.
-        apiClient
-          .get<ExaminationType[]>(`/api/examinationtypes?language=${i18n.language}`)
-          .catch(() => [] as ExaminationType[])
-      ]);
-      return { hospitals, examinationTypes };
-    }
-  });
-
-  // The centre's own examination types are the menu for its slots. When the
-  // centre has none configured yet, fall back to the global catalogue.
-  const { data: hospitalExaminationTypes } = useQuery({
-    queryKey: ['hospital-examination-types', selectedHospitalId, i18n.language],
-    queryFn: () =>
-      apiClient
-        .get<ExaminationType[]>(
-          `/api/hospitals/${selectedHospitalId}/examination-types?language=${encodeURIComponent(i18n.language)}`
-        )
-        .catch(() => [] as ExaminationType[]),
-    enabled: !!selectedHospitalId
-  });
-
-  const hospitals = initialData?.hospitals ?? [];
-  const examinationTypes = useMemo(() => {
-    const hospitalTypes = hospitalExaminationTypes ?? [];
-    return hospitalTypes.length > 0
-      ? hospitalTypes
-      : initialData?.examinationTypes ?? [];
-  }, [hospitalExaminationTypes, initialData?.examinationTypes]);
-
-  useEffect(() => {
-    const firstHospital = hospitals[0];
-    if (!selectedHospitalId && firstHospital) {
-      setSelectedHospitalId(String(firstHospital.id));
-    }
-  }, [hospitals, selectedHospitalId]);
 
   const slotsQuery = useQuery({
     queryKey: ['reservation-slots', selectedHospitalId, selectedDate, i18n.language],
@@ -157,12 +102,18 @@ export const ReservationSlotsPage: React.FC = () => {
     [sortedSlots, selectedSlotId]
   );
 
+  const availableSlots = useMemo(
+    () => sortedSlots.filter((slot) => slot.status === 'AVAILABLE'),
+    [sortedSlots]
+  );
+
   useEffect(() => {
     if (!selectedSlot) {
       setEditPublicNote('');
       setEditInternalNote('');
       setEditStatus('AVAILABLE');
       setEditAllowedTypeIds([]);
+      setBookingModalOpen(false);
       return;
     }
 
@@ -173,11 +124,6 @@ export const ReservationSlotsPage: React.FC = () => {
       selectedSlot.allowedExaminationTypes?.map((type) => type.id) ?? []
     );
   }, [selectedSlot]);
-
-  const availableSlots = useMemo(
-    () => sortedSlots.filter((slot) => slot.status === 'AVAILABLE'),
-    [sortedSlots]
-  );
 
   // The selection must not survive the deletion of the selected slot.
   useEffect(() => {
@@ -192,12 +138,9 @@ export const ReservationSlotsPage: React.FC = () => {
     });
   };
 
-  const handleSelectSlot = (slot: ReservationSlot) => {
+  const handleOpenBooking = (slot: ReservationSlot) => {
     setSelectedSlotId(slot.id);
-  };
-
-  const handleEditSlot = (slot: ReservationSlot) => {
-    setSelectedSlotId(slot.id);
+    setBookingModalOpen(true);
   };
 
   const handleOpenIntakeForm = async (slot: ReservationSlot) => {
@@ -212,6 +155,31 @@ export const ReservationSlotsPage: React.FC = () => {
         error instanceof ApiError ? error.message : t('reservationSlots.errors.intakeLinkFailed');
       toast.error(errorMessage);
       console.error(t('reservationSlots.errors.intakeLinkFailed'), error);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!selectedHospitalId) {
+      return;
+    }
+
+    try {
+      const blob = await apiClient.getBlob(
+        `/api/reservations/slots/hospital/${selectedHospitalId}/day-pdf?date=${encodeURIComponent(selectedDate)}&language=${encodeURIComponent(i18n.language)}`
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `rezervace-${selectedDate}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      const errorMessage =
+        error instanceof ApiError ? error.message : t('reservationSlots.errors.pdfFailed');
+      toast.error(errorMessage);
+      console.error(t('reservationSlots.errors.pdfFailed'), error);
     }
   };
 
@@ -285,12 +253,10 @@ export const ReservationSlotsPage: React.FC = () => {
       return;
     }
 
-    const request: ConfirmReservationSlotRequest = {
-      doctorId: user.id
-    };
-
     try {
-      await apiClient.post(`/api/reservations/slots/${slotId}/confirm`, request);
+      await apiClient.post(`/api/reservations/slots/${slotId}/confirm`, {
+        doctorId: user.id
+      });
       await refreshSlots();
       toast.success(t('reservationSlots.messages.confirmedSuccess'));
     } catch (error) {
@@ -299,13 +265,6 @@ export const ReservationSlotsPage: React.FC = () => {
       toast.error(errorMessage);
       console.error(t('reservationSlots.errors.confirmFailed'), error);
     }
-  };
-
-  const formatAllowedTypes = (slot: ReservationSlot) => {
-    const names = slot.allowedExaminationTypes?.map((type) => type.name).filter(Boolean) ?? [];
-    return names.length > 0
-      ? names.join(', ')
-      : t('reservationSlots.anyExaminationType');
   };
 
   const handleRejectSlot = async (slotId: number) => {
@@ -321,57 +280,73 @@ export const ReservationSlotsPage: React.FC = () => {
     }
   };
 
+  const formatAllowedTypes = (slot: ReservationSlot) => {
+    const names = slot.allowedExaminationTypes?.map((type) => type.name).filter(Boolean) ?? [];
+    return names.length > 0 ? names.join(', ') : t('reservationSlots.anyExaminationType');
+  };
+
+  const pendingContact = (slot: ReservationSlot) =>
+    [slot.pendingPersonEmail, slot.pendingPersonPhoneNumber]
+      .filter((value): value is string => Boolean(value && value.trim()))
+      .join(' · ');
+
   return (
     <div className="reservation-slots-page">
-      <h1 className="page-title">{t('reservationSlots.title')}</h1>
+      <ReservationPageHeader
+        title={t('reservationSlots.pageTitles.overview')}
+        description={t('reservationSlots.pageDescriptions.overview')}
+      />
 
       <main className="reservation-slots-layout">
-        <section className="hero-panel">
-          <div>
-            <p className="eyebrow">{t('reservationSlots.eyebrow')}</p>
-            <h2>{t('reservationSlots.heroTitle')}</h2>
-            <p className="hero-copy">{t('reservationSlots.heroDescription')}</p>
+        <section className="panel reservation-toolbar">
+          <label>
+            <span>{t('reservationSlots.hospital')}</span>
+            <select
+              value={selectedHospitalId}
+              onChange={(event) => setSelectedHospitalId(event.target.value)}
+              disabled={hospitalsLoading}
+            >
+              <option value="">{t('reservationSlots.selectHospital')}</option>
+              {hospitals.map((hospital) => (
+                <option key={hospital.id} value={hospital.id}>
+                  {hospital.name || t('reservationSlots.fallbackHospital', { id: hospital.id })}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            <span>{t('reservationSlots.viewDay')}</span>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(event) => setSelectedDate(event.target.value)}
+            />
+          </label>
+
+          <div className="toolbar-actions">
+            <button
+              className="ghost-button"
+              onClick={handleDownloadPdf}
+              disabled={!selectedHospitalId}
+            >
+              {t('reservationSlots.toolbar.downloadPdf')}
+            </button>
           </div>
-
-          <div className="hero-controls">
-            <label>
-              <span>{t('reservationSlots.hospital')}</span>
-              <select
-                value={selectedHospitalId}
-                onChange={(event) => setSelectedHospitalId(event.target.value)}
-              >
-                <option value="">{t('reservationSlots.selectHospital')}</option>
-                {hospitals.map((hospital) => (
-                  <option key={hospital.id} value={hospital.id}>
-                    {hospital.name || t('reservationSlots.fallbackHospital', { id: hospital.id })}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              <span>{t('reservationSlots.viewDay')}</span>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(event) => setSelectedDate(event.target.value)}
-              />
-            </label>
-          </div>
-
-          <SavedViews
-            surface="reservations"
-            filters={{ hospitalId: selectedHospitalId, date: selectedDate }}
-            onApply={(filters) => {
-              if (typeof filters.hospitalId === 'string') {
-                setSelectedHospitalId(filters.hospitalId);
-              }
-              if (typeof filters.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(filters.date)) {
-                setSelectedDate(filters.date);
-              }
-            }}
-          />
         </section>
+
+        <SavedViews
+          surface="reservations"
+          filters={{ hospitalId: selectedHospitalId, date: selectedDate }}
+          onApply={(filters) => {
+            if (typeof filters.hospitalId === 'string') {
+              setSelectedHospitalId(filters.hospitalId);
+            }
+            if (typeof filters.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(filters.date)) {
+              setSelectedDate(filters.date);
+            }
+          }}
+        />
 
         <section className="stats-grid">
           <article className="stat-card">
@@ -390,32 +365,6 @@ export const ReservationSlotsPage: React.FC = () => {
             <span>{t('reservationSlots.stats.reserved')}</span>
             <strong>{dayStats.RESERVED}</strong>
           </article>
-        </section>
-
-        <section className="content-grid">
-          {canCreateSlots && (
-            <SlotCreationPanel
-              hospitalId={selectedHospitalId}
-              targetDate={selectedDate}
-              examinationTypes={examinationTypes}
-              onDateChange={setSelectedDate}
-              onSlotsChanged={async () => {
-                setSelectedSlotId(null);
-                await refreshSlots();
-              }}
-            />
-          )}
-
-          <BookingPanel
-            selectedSlot={selectedSlot}
-            selectedSlotId={selectedSlotId}
-            isSlotAvailable={
-              !!selectedSlotId && availableSlots.some((slot) => slot.id === selectedSlotId)
-            }
-            examinationTypes={examinationTypes}
-            onBookingCleared={() => setSelectedSlotId(null)}
-            onSlotsChanged={refreshSlots}
-          />
         </section>
 
         <section className="panel table-panel">
@@ -484,7 +433,21 @@ export const ReservationSlotsPage: React.FC = () => {
                             {t(`reservationSlots.status.${slot.status.toLowerCase()}`)}
                           </span>
                         </td>
-                        <td>{slot.personName || '-'}</td>
+                        <td>
+                          {slot.hasPendingPerson ? (
+                            <>
+                              <strong>{slot.pendingPersonName}</strong>
+                              <span className="pending-badge">
+                                {t('reservationSlots.requests.pendingBadge')}
+                              </span>
+                              {pendingContact(slot) && (
+                                <span className="pending-contact">{pendingContact(slot)}</span>
+                              )}
+                            </>
+                          ) : (
+                            slot.personName || '-'
+                          )}
+                        </td>
                         <td>{slot.examinationTypeName || '-'}</td>
                         <td className="allowed-types-cell">{formatAllowedTypes(slot)}</td>
                         <td>{slot.publicNote || '-'}</td>
@@ -494,13 +457,13 @@ export const ReservationSlotsPage: React.FC = () => {
                             {slot.status === 'AVAILABLE' && (
                               <button
                                 className="ghost-button"
-                                onClick={() => handleSelectSlot(slot)}
+                                onClick={() => handleOpenBooking(slot)}
                               >
-                                {t('reservationSlots.table.select')}
+                                {t('reservationSlots.table.block')}
                               </button>
                             )}
 
-                            <button className="ghost-button" onClick={() => handleEditSlot(slot)}>
+                            <button className="ghost-button" onClick={() => setSelectedSlotId(slot.id)}>
                               {t('reservationSlots.table.edit')}
                             </button>
 
@@ -592,7 +555,7 @@ export const ReservationSlotsPage: React.FC = () => {
                                   </option>
                                   {/* Booked states require a patient (and a doctor
                                       for RESERVED); the API rejects them otherwise. */}
-                                  {slot.personId && (
+                                  {(slot.personId || slot.hasPendingPerson) && (
                                     <option value="BLOCKED">
                                       {t('reservationSlots.status.blocked')}
                                     </option>
@@ -656,6 +619,40 @@ export const ReservationSlotsPage: React.FC = () => {
             </table>
           </div>
         </section>
+
+        {bookingModalOpen && selectedSlot && selectedSlot.status === 'AVAILABLE' && (
+          <div
+            className="reservation-modal-overlay"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setBookingModalOpen(false);
+              }
+            }}
+          >
+            <div className="reservation-modal" role="dialog" aria-modal="true">
+              <button
+                type="button"
+                className="reservation-modal-close"
+                onClick={() => setBookingModalOpen(false)}
+                aria-label={t('common.close')}
+              >
+                ×
+              </button>
+              <BookingPanel
+                selectedSlot={selectedSlot}
+                selectedSlotId={selectedSlotId}
+                isSlotAvailable={availableSlots.some((slot) => slot.id === selectedSlotId)}
+                examinationTypes={examinationTypes}
+                onBookingCleared={() => setBookingModalOpen(false)}
+                onSlotsChanged={async () => {
+                  setBookingModalOpen(false);
+                  await refreshSlots();
+                }}
+              />
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

@@ -635,6 +635,10 @@ export interface ReservationSlot {
   doctorName?: string;
   personId?: number;
   personName?: string;
+  pendingPersonName?: string;
+  pendingPersonEmail?: string;
+  pendingPersonPhoneNumber?: string;
+  hasPendingPerson?: boolean;
   examinationTypeId?: number;
   examinationTypeName?: string;
   /** Types that may be booked into this slot; empty means any type. */

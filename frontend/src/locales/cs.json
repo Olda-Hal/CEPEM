@@ -180,6 +180,28 @@
   },
   "reservationSlots": {
     "title": "Rezervační sloty",
+    "nav": {
+      "label": "Sekce rezervací",
+      "overview": "Přehled",
+      "requests": "Požadavky",
+      "create": "Vytvořit sloty",
+      "copy": "Kopírovat den"
+    },
+    "pageTitles": {
+      "overview": "Přehled rezervačních slotů",
+      "requests": "Požadavky na rezervaci",
+      "create": "Vytvoření slotů",
+      "copy": "Kopírování slotů"
+    },
+    "pageDescriptions": {
+      "overview": "Denní přehled slotů, potvrzení žádostí a export seznamu pro personál.",
+      "requests": "Nepotvrzené žádosti z veřejného webu. Potvrzením se založí pacient a odešle se mu potvrzení.",
+      "create": "Vygenerujte sekvenci slotů pro vybraný den a časové rozmezí.",
+      "copy": "Zkopírujte sloty z jiného dne včetně povolených vyšetření."
+    },
+    "toolbar": {
+      "downloadPdf": "Stáhnout PDF dne"
+    },
     "eyebrow": "Plánování slotů",
     "heroTitle": "Správa denních rezervačních slotů",
     "heroDescription": "Vytvářejte časová okna, kopírujte dny a zpracovávejte blokované požadavky.",
@@ -249,6 +271,16 @@
       "loading": "Načítám sloty...",
       "loaded": "{{count}} slotů pro den {{day}}"
     },
+    "requests": {
+      "from": "Od",
+      "to": "Do",
+      "overview": "Nepotvrzené žádosti",
+      "loaded": "{{count}} žádostí k potvrzení",
+      "empty": "Žádné nepotvrzené žádosti v tomto rozsahu.",
+      "contact": "Kontakt",
+      "pendingBadge": "Čeká na potvrzení",
+      "confirmReject": "Opravdu chcete žádost zamítnout?"
+    },
     "table": {
       "time": "Čas",
       "status": "Stav",
@@ -260,6 +292,7 @@
       "actions": "Akce",
       "noSlots": "Pro vybraný den nejsou žádné sloty",
       "select": "Vybrat",
+      "block": "Blokovat",
       "edit": "Upravit",
       "confirm": "Potvrdit",
       "reject": "Zamítnout",
@@ -305,6 +338,7 @@
       "updateFailed": "Chyba při úpravě slotu.",
       "releaseFailed": "Chyba při uvolnění slotu.",
       "deleteFailed": "Chyba při mazání slotu.",
+      "pdfFailed": "Nepodařilo se vygenerovat PDF.",
       "intakeLinkFailed": "Nepodařilo se otevřít vstupní formulář.",
       "selectPatient": "Vyberte pacienta."
     }
