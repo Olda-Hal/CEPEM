@@ -197,10 +197,11 @@ services:
     logging: *default-logging
     volumes:
       - ./deploy/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-    command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
-      - --config.expand-env=true
-      - --storage.path=/alertmanager
+      - ./deploy/alertmanager/entrypoint.sh:/entrypoint.sh:ro
+      - alertmanager_data:/alertmanager
+    # Render ${ALERTMANAGER_*} placeholders before Alertmanager starts (the
+    # image has no envsubst and Alertmanager has no --config.expand-env).
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
     environment:
       - ALERTMANAGER_SMTP_SMARTHOST=${ALERTMANAGER_SMTP_SMARTHOST:-localhost:25}
       - ALERTMANAGER_SMTP_FROM=${ALERTMANAGER_SMTP_FROM:-alertmanager@cepem.local}
@@ -282,6 +283,8 @@ volumes:
     name: cepem_grafana_data
   mysql_data:
     name: cepem_mysql_data
+  alertmanager_data:
+    name: cepem_alertmanager_data
 
 networks:
   cepem_network:
