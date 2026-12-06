@@ -33,6 +33,7 @@ const AdministrationPage = React.lazy(() => import('./pages/AdministrationPage')
 const EvaluationPage = React.lazy(() => import('./pages/EvaluationPage'));
 const MeasurementsPage = React.lazy(() => import('./pages/MeasurementsPage'));
 const AdminPage = React.lazy(() => import('./pages/AdminPage'));
+const AdminExaminationTypesPage = React.lazy(() => import('./pages/AdminExaminationTypesPage'));
 const SettingsPage = React.lazy(() => import('./pages/SettingsPage'));
 const PatientsPage = React.lazy(() =>
   import('./pages/PatientsPage').then((m) => {
@@ -229,6 +230,14 @@ function App() {
                         element={
                           <RoleRoute roles={[]}>
                             <AdminPage />
+                          </RoleRoute>
+                        }
+                      />
+                      <Route
+                        path="/admin/examination-types"
+                        element={
+                          <RoleRoute roles={[]}>
+                            <AdminExaminationTypesPage />
                           </RoleRoute>
                         }
                       />

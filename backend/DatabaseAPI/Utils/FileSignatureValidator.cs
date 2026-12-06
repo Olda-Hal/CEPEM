@@ -54,11 +54,32 @@ public static class FileSignatureValidator
     public static string? ValidatePatientPhoto(ReadOnlySpan<byte> data) =>
         IsJpeg(data) ? null : "Photo must be a valid JPEG image.";
 
-    /// <summary>A patient/visit document must be a real PDF or a real TDB measurement.</summary>
+    /// <summary>
+    /// A patient/visit document must be a real PDF, a photo/image or a real
+    /// TDB measurement. Photos are attached directly from the camera in the
+    /// document upload dialog.
+    /// </summary>
     public static string? ValidatePatientDocument(ReadOnlySpan<byte> data, bool isTdb) =>
-        isTdb || IsPdf(data)
+        isTdb || IsPdf(data) || IsImage(data)
             ? null
-            : "Document must be a PDF file or a valid MEIK .tdb measurement.";
+            : "Document must be a PDF file, an image or a valid MEIK .tdb measurement.";
+
+    /// <summary>
+    /// Inline content type for a stored patient/visit document. Derived from
+    /// the file's magic bytes so a photo opens as an image instead of being
+    /// served as PDF, and a .tdb stays a download.
+    /// </summary>
+    public static string GetPatientDocumentContentType(ReadOnlySpan<byte> data)
+    {
+        if (IsPdf(data)) return "application/pdf";
+        if (IsJpeg(data)) return "image/jpeg";
+        if (IsPng(data)) return "image/png";
+        if (IsGif(data)) return "image/gif";
+        if (IsBmp(data)) return "image/bmp";
+        if (IsTiff(data)) return "image/tiff";
+        if (IsWebP(data)) return "image/webp";
+        return "application/octet-stream";
+    }
 
     /// <summary>Examination attachments are PDF-only in the current UI.</summary>
     public static string? ValidateExaminationDocument(ReadOnlySpan<byte> data) =>

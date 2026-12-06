@@ -1092,11 +1092,10 @@ namespace DatabaseAPI.Controllers
                     return BadRequest("No document provided");
                 }
 
+                // Type is decided from the file's magic bytes below; the
+                // client-supplied Content-Type is not trusted. PDFs, photos
+                // (JPEG/PNG/…) and MEIK .tdb measurements are accepted.
                 var isTdb = document.FileName.EndsWith(".tdb", StringComparison.OrdinalIgnoreCase);
-                if (!isTdb && document.ContentType != "application/pdf")
-                {
-                    return BadRequest("File must be a PDF document or a MEIK .tdb measurement");
-                }
 
                 var maxSize = _documentService.GetMaxFileSizeBytes();
                 if (document.Length > maxSize)
@@ -1204,7 +1203,9 @@ namespace DatabaseAPI.Controllers
 
                 // A .tdb measurement is not a PDF. Without an explicit filename
                 // and a binary content type the browser opens it in the PDF
-                // viewer and shows a broken document.
+                // viewer and shows a broken document. Photos must be served
+                // with their real image content type so the browser displays
+                // them instead of treating them as a broken PDF.
                 var isTdb = _tdbAnalysisService.IsTdbFileName(document.OriginalFileName) ||
                             _tdbAnalysisService.IsTdb(documentData);
                 if (isTdb)
@@ -1212,9 +1213,10 @@ namespace DatabaseAPI.Controllers
                     return File(documentData, "application/octet-stream", document.OriginalFileName);
                 }
 
+                var contentType = FileSignatureValidator.GetPatientDocumentContentType(documentData);
                 return download
-                    ? File(documentData, "application/pdf", document.OriginalFileName)
-                    : File(documentData, "application/pdf");
+                    ? File(documentData, contentType, document.OriginalFileName)
+                    : File(documentData, contentType);
             }
             catch (Exception ex)
             {

@@ -1,15 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import BaseModal from '../BaseModal';
+import './CameraCaptureModal.css';
 
 interface CameraCaptureModalProps {
   onClose: () => void;
   /** Receives the captured photo as a JPEG blob */
   onCapture: (blob: Blob) => void;
+  /**
+   * Preferred camera. The patient profile photo uses the front camera;
+   * photographing a paper document uses the rear/environment camera.
+   */
+  facingMode?: 'user' | 'environment';
+  /** Modal title; defaults to the patient-photo label. */
+  title?: string;
 }
 
 /** Camera capture modal: manages its own media stream lifecycle. */
-export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onClose, onCapture }) => {
+export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({
+  onClose,
+  onCapture,
+  facingMode = 'user',
+  title
+}) => {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [, setStream] = useState<MediaStream | null>(null);
@@ -18,7 +31,7 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onClose,
     let activeStream: MediaStream | null = null;
 
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } })
+      .getUserMedia({ video: { facingMode, width: 1280, height: 960 } })
       .then((stream) => {
         activeStream = stream;
         setStream(stream);
@@ -64,7 +77,11 @@ export const CameraCaptureModal: React.FC<CameraCaptureModalProps> = ({ onClose,
   };
 
   return (
-    <BaseModal title={t('patients.takePhoto')} onClose={onClose} contentClassName="camera-content">
+    <BaseModal
+      title={title ?? t('patients.takePhoto')}
+      onClose={onClose}
+      contentClassName="camera-content"
+    >
       <video ref={videoRef} autoPlay playsInline className="camera-video" />
       <div className="camera-actions">
         <button onClick={onClose} className="btn-cancel">

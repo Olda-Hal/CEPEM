@@ -1,0 +1,171 @@
+.admin-examination-types-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 16px);
+}
+
+.admin-examination-types-page .page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-examination-types-page .page-lead {
+  margin: 4px 0 0;
+}
+
+.examination-types-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.examination-types-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 12px);
+  box-shadow: var(--shadow-card, 0 1px 4px var(--color-shadow-light));
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.examination-types-card h2 {
+  margin: 0;
+  font-size: var(--text-lg, 1.125rem);
+}
+
+.examination-types-hint {
+  margin: -4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.examination-type-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.examination-type-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 12px;
+  flex: 1;
+}
+
+.examination-type-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-sm, 0.875rem);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.examination-type-fields input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.examination-type-fields input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-focus);
+}
+
+.examination-types-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.examination-type-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--color-border);
+}
+
+.examination-type-row:first-child {
+  border-top: none;
+}
+
+.examination-type-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.examination-type-info strong {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.examination-type-translations {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm, 0.875rem);
+  overflow-wrap: anywhere;
+}
+
+.examination-type-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.examination-type-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.examination-type-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.examination-types-empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+@media (width <= 900px) {
+  .examination-type-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .examination-type-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .examination-type-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

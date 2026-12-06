@@ -46,6 +46,11 @@ const ADMIN_CHILDREN: NavSubItem[] = [
   { key: 'gdpr', to: '/admin/gdpr', labelKey: 'adminPage.gdprTitle' },
   { key: 'communication', to: '/admin/communication', labelKey: 'adminPage.communicationTitle' },
   {
+    key: 'examination-types',
+    to: '/admin/examination-types',
+    labelKey: 'adminPage.examinationTypesTitle'
+  },
+  {
     key: 'monitoring',
     to: '/admin/monitoring',
     labelKey: 'adminPage.monitoringTitle',

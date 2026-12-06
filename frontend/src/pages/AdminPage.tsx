@@ -6,6 +6,7 @@ import {
   MdAssignment,
   MdBarChart,
   MdMailOutline,
+  MdMedicalServices,
   MdMonitorHeart,
   MdPrivacyTip,
   MdQueryStats,
@@ -69,6 +70,14 @@ const AdminPage: React.FC = () => {
       icon: <MdSms size={28} />,
       titleKey: 'adminPage.communicationTitle',
       descriptionKey: 'adminPage.communicationDescription',
+      allowed: operatorAccess
+    },
+    {
+      key: 'examination-types',
+      to: '/admin/examination-types',
+      icon: <MdMedicalServices size={28} />,
+      titleKey: 'adminPage.examinationTypesTitle',
+      descriptionKey: 'adminPage.examinationTypesDescription',
       allowed: operatorAccess
     },
     {

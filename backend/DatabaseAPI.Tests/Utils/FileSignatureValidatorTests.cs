@@ -28,13 +28,29 @@ public class FileSignatureValidatorTests
     }
 
     [Fact]
-    public void PatientDocument_RequiresPdfOrTdb()
+    public void PatientDocument_AcceptsPdfImageOrTdb()
     {
         Assert.Null(FileSignatureValidator.ValidatePatientDocument(Pdf(), isTdb: false));
         Assert.Null(FileSignatureValidator.ValidatePatientDocument(Tdb(), isTdb: true));
-        Assert.NotNull(FileSignatureValidator.ValidatePatientDocument(Jpeg(), isTdb: false));
+        Assert.Null(FileSignatureValidator.ValidatePatientDocument(Jpeg(), isTdb: false));
+        Assert.Null(FileSignatureValidator.ValidatePatientDocument(
+            [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], isTdb: false));
         Assert.NotNull(
             FileSignatureValidator.ValidatePatientDocument("plain text"u8.ToArray(), isTdb: false));
+    }
+
+    [Fact]
+    public void PatientDocumentContentType_UsesMagicBytes()
+    {
+        Assert.Equal("application/pdf", FileSignatureValidator.GetPatientDocumentContentType(Pdf()));
+        Assert.Equal("image/jpeg", FileSignatureValidator.GetPatientDocumentContentType(Jpeg()));
+        Assert.Equal(
+            "image/png",
+            FileSignatureValidator.GetPatientDocumentContentType(
+                [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
+        Assert.Equal(
+            "application/octet-stream",
+            FileSignatureValidator.GetPatientDocumentContentType(Tdb()));
     }
 
     [Fact]

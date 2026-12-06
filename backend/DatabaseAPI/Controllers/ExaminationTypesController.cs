@@ -47,7 +47,12 @@ public class ExaminationTypesController : ControllerBase
                         ? e.Cs ?? e.En
                         : language == "nl"
                             ? e.Nl ?? e.En
-                            : e.En
+                            : e.En,
+                    // Full translation set for the admin editor. Keeping these
+                    // on the list response avoids an N+1 fetch per row.
+                    En = e.En,
+                    Cs = e.Cs,
+                    Nl = e.Nl
                 })
                 .Where(e => !string.IsNullOrWhiteSpace(e.Name))
                 .OrderBy(e => e.Name)
@@ -168,6 +173,16 @@ public class ExaminationTypesController : ControllerBase
                 .AnyAsync(link => link.ExaminationTypeId == id);
             if (usedBySlots)
                 return BadRequest("Cannot delete examination type that is allowed on reservation slots");
+
+            var usedByExaminations = await _context.Examinations
+                .AnyAsync(examination => examination.ExaminationTypeId == id);
+            if (usedByExaminations)
+                return BadRequest("Cannot delete examination type that has already been performed");
+
+            var enabledInCenters = await _context.HospitalExaminationTypes
+                .AnyAsync(link => link.ExaminationTypeId == id);
+            if (enabledInCenters)
+                return BadRequest("Cannot delete examination type that is enabled in a center");
 
             _context.ExaminationTypes.Remove(type);
             await _context.SaveChangesAsync();

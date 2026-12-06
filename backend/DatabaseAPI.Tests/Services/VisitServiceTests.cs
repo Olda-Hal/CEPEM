@@ -175,6 +175,24 @@ public class VisitServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AttachDocument_Photo_IsAccepted()
+    {
+        var patient = SeedPatient();
+        var service = CreateService();
+        var visit = await service.CreateVisitAsync(
+            patient.Id, new CreateVisitRequest { VisitDate = DateTime.UtcNow.Date }, null, "CZ");
+
+        // A camera capture is a real JPEG; visits accept photos alongside PDFs.
+        var jpeg = new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10 };
+        var doc = await service.AttachDocumentAsync(patient.Id, visit!.Id, jpeg, "fotografie.jpg");
+
+        Assert.NotNull(doc);
+        Assert.Equal("fotografie.jpg", doc!.OriginalFileName);
+        var reloaded = await service.GetVisitAsync(patient.Id, visit.Id);
+        Assert.Single(reloaded!.Documents);
+    }
+
+    [Fact]
     public async Task UpdateVisit_WithForeignEvent_IsRejected()
     {
         var patient = SeedPatient();
