@@ -1419,7 +1419,7 @@
     "cancel": "Cancel",
     "edit": "Edit",
     "delete": "Remove",
-    "confirmDelete": "Remove this examination? It cannot be removed while it is still in use.",
+    "confirmDelete": "Remove this examination? It will disappear from the catalogue and from all centers. Existing examinations and reservations keep it in their history.",
     "empty": "The catalogue is empty.",
     "loading": "Loading catalogue…",
     "created": "Examination added.",
@@ -1429,7 +1429,7 @@
     "createFailed": "Failed to add the examination.",
     "updateFailed": "Failed to update the examination.",
     "deleteFailed": "Failed to remove the examination.",
-    "inUseHint": "An examination used by a reservation or enabled in a center cannot be removed."
+    "inUseHint": "Removing an examination hides it from the menu and removes it from all centers. Past examinations and reservations keep it in their history."
   },
   "settings": {
     "title": "Settings",

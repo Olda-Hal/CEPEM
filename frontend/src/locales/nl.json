@@ -1419,7 +1419,7 @@
     "cancel": "Annuleren",
     "edit": "Bewerken",
     "delete": "Verwijderen",
-    "confirmDelete": "Dit onderzoek verwijderen? Zolang het in gebruik is, kan dat niet.",
+    "confirmDelete": "Dit onderzoek verwijderen? Het verdwijnt uit de catalogus en uit alle centra. Bestaande onderzoeken en reserveringen behouden het in hun geschiedenis.",
     "empty": "De catalogus is leeg.",
     "loading": "Catalogus laden…",
     "created": "Onderzoek toegevoegd.",
@@ -1429,7 +1429,7 @@
     "createFailed": "Het onderzoek kon niet worden toegevoegd.",
     "updateFailed": "Het onderzoek kon niet worden bijgewerkt.",
     "deleteFailed": "Het onderzoek kon niet worden verwijderd.",
-    "inUseHint": "Een onderzoek dat door een reservering wordt gebruikt of in een centrum is ingeschakeld, kan niet worden verwijderd."
+    "inUseHint": "Verwijderen verbergt het onderzoek uit het menu en haalt het uit alle centra. Eerdere onderzoeken en reserveringen behouden het in hun geschiedenis."
   },
   "settings": {
     "title": "Instellingen",

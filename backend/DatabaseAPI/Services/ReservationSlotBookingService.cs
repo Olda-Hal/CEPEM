@@ -113,13 +113,16 @@ public class ReservationSlotBookingService : IReservationSlotBookingService
         }
 
         var typeExists = await _context.ExaminationTypes
-            .AnyAsync(type => type.Id == request.ExaminationTypeId, cancellationToken);
+            .AnyAsync(type => type.Id == request.ExaminationTypeId && type.IsActive, cancellationToken);
         if (!typeExists)
         {
             return new BookingOutcome(BookingOutcomeKind.TypeNotFound);
         }
 
-        var allowedIds = slot.AllowedExaminationTypes.Select(type => type.Id).ToHashSet();
+        var allowedIds = slot.AllowedExaminationTypes
+            .Where(type => type.IsActive)
+            .Select(type => type.Id)
+            .ToHashSet();
         if (allowedIds.Count > 0 && !allowedIds.Contains(request.ExaminationTypeId))
         {
             return new BookingOutcome(BookingOutcomeKind.TypeNotAllowed);
@@ -128,7 +131,7 @@ public class ReservationSlotBookingService : IReservationSlotBookingService
         if (allowedIds.Count == 0)
         {
             var hospitalIds = await _context.HospitalExaminationTypes
-                .Where(link => link.HospitalId == slot.HospitalId)
+                .Where(link => link.HospitalId == slot.HospitalId && link.ExaminationType.IsActive)
                 .Select(link => link.ExaminationTypeId)
                 .ToListAsync(cancellationToken);
 

@@ -42,7 +42,10 @@ public class EventOptionsService : IEventOptionsService
         var eventTypes = await _context.EventTypes.Include(et => et.NameTranslation).ToListAsync();
         var drugs = await _context.Drugs.Include(d => d.NameTranslation).ToListAsync();
         var drugCategories = await _context.DrugCategories.Include(dc => dc.NameTranslation).ToListAsync();
-        var examinationTypes = await _context.ExaminationTypes.Include(et => et.NameTranslation).ToListAsync();
+        var examinationTypes = await _context.ExaminationTypes
+            .Where(et => et.IsActive)
+            .Include(et => et.NameTranslation)
+            .ToListAsync();
         var symptoms = await _context.Symptoms.Include(s => s.NameTranslation).ToListAsync();
         var injuryTypes = await _context.InjuryTypes.Include(it => it.NameTranslation).ToListAsync();
         var vaccineTypes = await _context.VaccineTypes.Include(vt => vt.NameTranslation).ToListAsync();

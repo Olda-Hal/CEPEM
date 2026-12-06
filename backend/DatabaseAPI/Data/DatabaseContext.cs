@@ -317,6 +317,12 @@ public class DatabaseContext : DbContext
             .HasMaxLength(2)
             .HasDefaultValue(Examination.DefaultCountryCode);
 
+        // Deactivated catalogue entries stay in the database for historical
+        // examinations/reservations but are hidden from every selection menu.
+        modelBuilder.Entity<ExaminationType>()
+            .Property(type => type.IsActive)
+            .HasDefaultValue(true);
+
         // ExaminationTypeTranslation relationships
         modelBuilder.Entity<Examination>()
             .HasOne(e => e.ExaminationType)

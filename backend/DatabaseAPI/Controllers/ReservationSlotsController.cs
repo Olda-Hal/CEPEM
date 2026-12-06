@@ -517,7 +517,9 @@ public class ReservationSlotsController : ControllerBase
                     InternalNote = sourceSlot.InternalNote,
                     CountryCode = actorCountryCode,
                     Status = ResolveCopiedStatus(sourceSlot.Status, request.PreserveStatus),
-                    AllowedExaminationTypes = sourceSlot.AllowedExaminationTypes.ToList()
+                    AllowedExaminationTypes = sourceSlot.AllowedExaminationTypes
+                        .Where(type => type.IsActive)
+                        .ToList()
                 };
 
                 copiedSlots.Add(copiedSlot);
@@ -1021,6 +1023,9 @@ public class ReservationSlotsController : ControllerBase
     private static ReservationSlotDto MapToDto(ReservationSlot slot, string? language = null)
     {
         var pendingName = $"{slot.PendingFirstName} {slot.PendingLastName}".Trim();
+        var activeAllowedTypes = slot.AllowedExaminationTypes
+            .Where(type => type.IsActive)
+            .ToList();
 
         return new ReservationSlotDto
         {
@@ -1041,7 +1046,7 @@ public class ReservationSlotsController : ControllerBase
             HasPendingPerson = !slot.PersonId.HasValue && !string.IsNullOrWhiteSpace(pendingName),
             ExaminationTypeId = slot.ExaminationTypeId,
             ExaminationTypeName = TranslationSelector.Pick(slot.ExaminationType?.NameTranslation, language),
-            AllowedExaminationTypes = slot.AllowedExaminationTypes
+            AllowedExaminationTypes = activeAllowedTypes
                 .Select(type => new ExaminationTypeOptionDto
                 {
                     Id = type.Id,
@@ -1049,7 +1054,7 @@ public class ReservationSlotsController : ControllerBase
                 })
                 .OrderBy(type => type.Name)
                 .ToList(),
-            AllowsAnyExaminationType = !slot.AllowedExaminationTypes.Any(),
+            AllowsAnyExaminationType = activeAllowedTypes.Count == 0,
             StartDateTime = SlotTime.AsUtc(slot.StartDateTime),
             EndDateTime = SlotTime.AsUtc(slot.EndDateTime),
             PublicNote = slot.PublicNote,
@@ -1112,7 +1117,7 @@ public class ReservationSlotsController : ControllerBase
 
         var types = await _context.ExaminationTypes
             .Include(type => type.NameTranslation)
-            .Where(type => distinctIds.Contains(type.Id))
+            .Where(type => distinctIds.Contains(type.Id) && type.IsActive)
             .ToListAsync();
 
         if (types.Count != distinctIds.Count)
@@ -1123,7 +1128,7 @@ public class ReservationSlotsController : ControllerBase
         }
 
         var configuredIds = await _context.HospitalExaminationTypes
-            .Where(link => link.HospitalId == hospitalId)
+            .Where(link => link.HospitalId == hospitalId && link.ExaminationType.IsActive)
             .Select(link => link.ExaminationTypeId)
             .ToListAsync();
 

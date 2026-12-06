@@ -138,6 +138,7 @@ public class PublicReservationsController : ControllerBase
             var result = slots.Select(slot =>
             {
                 var slotTypes = slot.AllowedExaminationTypes
+                    .Where(type => type.IsActive)
                     .Select(type => new PublicExaminationTypeDto
                     {
                         Id = type.Id,
@@ -243,7 +244,7 @@ public class PublicReservationsController : ControllerBase
     {
         var configured = await _context.HospitalExaminationTypes
             .AsNoTracking()
-            .Where(link => link.HospitalId == hospitalId)
+            .Where(link => link.HospitalId == hospitalId && link.ExaminationType.IsActive)
             .Select(link => new
             {
                 link.ExaminationTypeId,
@@ -268,6 +269,7 @@ public class PublicReservationsController : ControllerBase
 
         var all = await _context.ExaminationTypes
             .AsNoTracking()
+            .Where(type => type.IsActive)
             .Include(type => type.NameTranslation)
             .ToListAsync();
 

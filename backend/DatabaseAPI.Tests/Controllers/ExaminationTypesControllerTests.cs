@@ -1,3 +1,4 @@
+using System.Collections;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -231,6 +232,57 @@ public class ExaminationTypesControllerTests : IAsyncLifetime
 
         // Assert
         Assert.True(result is OkObjectResult or NotFoundObjectResult);
+    }
+
+    [Fact]
+    public async Task Delete_DeactivatesTypeAndRemovesCenterAssignments()
+    {
+        var translation = new Translation { EN = "Examination" };
+        _context.Translations.Add(translation);
+        var hospital = new Hospital { Name = "Test center" };
+        _context.Hospitals.Add(hospital);
+        await _context.SaveChangesAsync();
+
+        var examinationType = new ExaminationType { NameTranslationId = translation.Id };
+        _context.ExaminationTypes.Add(examinationType);
+        await _context.SaveChangesAsync();
+
+        _context.HospitalExaminationTypes.Add(new HospitalExaminationType
+        {
+            HospitalId = hospital.Id,
+            ExaminationTypeId = examinationType.Id
+        });
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.Delete(examinationType.Id);
+
+        Assert.IsType<OkObjectResult>(result);
+        _context.ChangeTracker.Clear();
+        var stored = await _context.ExaminationTypes.SingleAsync(type => type.Id == examinationType.Id);
+        Assert.False(stored.IsActive);
+        Assert.Empty(await _context.HospitalExaminationTypes
+            .Where(link => link.ExaminationTypeId == examinationType.Id)
+            .ToListAsync());
+    }
+
+    [Fact]
+    public async Task GetAll_HidesInactiveTypes()
+    {
+        var activeTranslation = new Translation { EN = "Active" };
+        var inactiveTranslation = new Translation { EN = "Inactive" };
+        _context.Translations.AddRange(activeTranslation, inactiveTranslation);
+        _context.ExaminationTypes.Add(new ExaminationType { NameTranslationId = activeTranslation.Id });
+        _context.ExaminationTypes.Add(new ExaminationType
+        {
+            NameTranslationId = inactiveTranslation.Id,
+            IsActive = false
+        });
+        await _context.SaveChangesAsync();
+
+        var result = await _controller.GetAll();
+
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        Assert.Single(((IEnumerable)okResult.Value!).Cast<object>());
     }
 
     [Fact]

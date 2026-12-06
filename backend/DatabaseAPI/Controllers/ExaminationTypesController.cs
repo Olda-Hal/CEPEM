@@ -26,6 +26,7 @@ public class ExaminationTypesController : ControllerBase
             var query = _context.ExaminationTypes
                 .AsNoTracking()
                 .Include(e => e.NameTranslation)
+                .Where(e => e.IsActive)
                 .AsQueryable();
 
             var rawTypes = await query
@@ -165,29 +166,25 @@ public class ExaminationTypesController : ControllerBase
             if (type == null)
                 return NotFound("Examination type not found");
 
-            var hasReservations = await _context.Reservations.AnyAsync(r => r.ExaminationTypeId == id);
-            if (hasReservations)
-                return BadRequest("Cannot delete examination type that has reservations");
+            // "Removing" a type deactivates it instead of deleting the row.
+            // Historical examinations/reservations keep their reference, but
+            // the type disappears from the catalogue, every centre's allowed
+            // list and every reservation-slot selection.
+            type.IsActive = false;
 
-            var usedBySlots = await _context.ReservationSlotExaminationTypes
-                .AnyAsync(link => link.ExaminationTypeId == id);
-            if (usedBySlots)
-                return BadRequest("Cannot delete examination type that is allowed on reservation slots");
+            var centerLinks = await _context.HospitalExaminationTypes
+                .Where(link => link.ExaminationTypeId == id)
+                .ToListAsync();
+            _context.HospitalExaminationTypes.RemoveRange(centerLinks);
 
-            var usedByExaminations = await _context.Examinations
-                .AnyAsync(examination => examination.ExaminationTypeId == id);
-            if (usedByExaminations)
-                return BadRequest("Cannot delete examination type that has already been performed");
+            var slotLinks = await _context.ReservationSlotExaminationTypes
+                .Where(link => link.ExaminationTypeId == id)
+                .ToListAsync();
+            _context.ReservationSlotExaminationTypes.RemoveRange(slotLinks);
 
-            var enabledInCenters = await _context.HospitalExaminationTypes
-                .AnyAsync(link => link.ExaminationTypeId == id);
-            if (enabledInCenters)
-                return BadRequest("Cannot delete examination type that is enabled in a center");
-
-            _context.ExaminationTypes.Remove(type);
             await _context.SaveChangesAsync();
 
-            return Ok(new { Message = "Examination type deleted successfully" });
+            return Ok(new { Message = "Examination type removed from the catalogue and all centers" });
         }
         catch (Exception ex)
         {

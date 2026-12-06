@@ -1419,7 +1419,7 @@
     "cancel": "Zrušit",
     "edit": "Upravit",
     "delete": "Odstranit",
-    "confirmDelete": "Opravdu chcete odstranit toto vyšetření? Pokud se už používá, odstranit nepůjde.",
+    "confirmDelete": "Opravdu chcete odstranit toto vyšetření? Zmizí z katalogu i ze všech center. U již provedených vyšetření a rezervací zůstane pouze v historii.",
     "empty": "Zatím není v katalogu žádné vyšetření.",
     "loading": "Načítám katalog…",
     "created": "Vyšetření bylo přidáno.",
@@ -1429,7 +1429,7 @@
     "createFailed": "Vyšetření se nepodařilo přidat.",
     "updateFailed": "Vyšetření se nepodařilo upravit.",
     "deleteFailed": "Vyšetření se nepodařilo odstranit.",
-    "inUseHint": "Vyšetření, které už používá rezervace nebo je povolené v centru, nelze odstranit."
+    "inUseHint": "Odstraněním se vyšetření skryje z nabídky a odebere ze všech center. V historii provedených vyšetření a rezervací zůstane zachované."
   },
   "settings": {
     "title": "Nastavení",

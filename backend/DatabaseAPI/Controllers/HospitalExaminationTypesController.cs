@@ -24,7 +24,7 @@ public class HospitalExaminationTypesController : ControllerBase
             return NotFound("Hospital not found");
 
         var allowed = await _context.HospitalExaminationTypes
-            .Where(het => het.HospitalId == hospitalId)
+            .Where(het => het.HospitalId == hospitalId && het.ExaminationType.IsActive)
             .Include(het => het.ExaminationType)
                 .ThenInclude(et => et.NameTranslation)
             .Select(het => new
@@ -49,7 +49,8 @@ public class HospitalExaminationTypesController : ControllerBase
         if (!hospitalExists)
             return NotFound("Hospital not found");
 
-        var typeExists = await _context.ExaminationTypes.AnyAsync(et => et.Id == examinationTypeId);
+        var typeExists = await _context.ExaminationTypes
+            .AnyAsync(et => et.Id == examinationTypeId && et.IsActive);
         if (!typeExists)
             return NotFound("Examination type not found");
 
@@ -98,7 +99,8 @@ public class HospitalExaminationTypesController : ControllerBase
 
         foreach (var id in examinationTypeIds.Distinct())
         {
-            var typeExists = await _context.ExaminationTypes.AnyAsync(et => et.Id == id);
+            var typeExists = await _context.ExaminationTypes
+                .AnyAsync(et => et.Id == id && et.IsActive);
             if (typeExists)
             {
                 _context.HospitalExaminationTypes.Add(new HospitalExaminationType
