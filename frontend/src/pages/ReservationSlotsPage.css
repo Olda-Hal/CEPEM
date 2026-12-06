@@ -57,7 +57,7 @@
 }
 
 .hero-controls label,
-.form-grid label {
+.form-grid > label {
   display: grid;
   gap: 6px;
   color: var(--color-text-strong);
@@ -65,15 +65,16 @@
 }
 
 .hero-controls span,
-.form-grid span {
+.form-grid > label > span,
+.form-grid .full-width > span {
   font-weight: 600;
 }
 
 .hero-controls select,
 .hero-controls input,
-.form-grid select,
-.form-grid input,
-.form-grid textarea {
+.form-grid > label > select,
+.form-grid > label > input,
+.form-grid > label > textarea {
   width: 100%;
   border: 1px solid var(--color-shadow-medium);
   border-radius: 14px;
@@ -85,9 +86,9 @@
 
 .hero-controls select:focus,
 .hero-controls input:focus,
-.form-grid select:focus,
-.form-grid input:focus,
-.form-grid textarea:focus {
+.form-grid > label > select:focus,
+.form-grid > label > input:focus,
+.form-grid > label > textarea:focus {
   outline: none;
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-light);
@@ -467,20 +468,6 @@
   border: 1px solid var(--color-success);
   border-radius: 6px;
   background: var(--color-background-secondary);
-}
-
-.allowed-type-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: 0.35rem 1rem;
-  margin-top: 0.5rem;
-}
-
-.allowed-type-option {
-  display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  font-weight: normal;
 }
 
 .allowed-types-cell {

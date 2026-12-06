@@ -211,6 +211,10 @@
     "viewDay": "Bekeken dag",
     "noPublicNote": "Geen openbare notitie",
     "anyExaminationType": "Alle onderzoeken",
+    "allowedTypesCounter": "{{selected}} van {{total}} geselecteerd",
+    "selectAllTypes": "Alles selecteren",
+    "clearTypes": "Selectie wissen",
+    "noExaminationTypes": "Voor dit centrum zijn geen onderzoekstypes beschikbaar.",
     "stats": {
       "total": "Totaal aantal tijdsloten",
       "available": "Beschikbaar",

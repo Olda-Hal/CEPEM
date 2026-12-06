@@ -211,6 +211,10 @@
     "viewDay": "Zobrazený den",
     "noPublicNote": "Bez veřejné poznámky",
     "anyExaminationType": "Všechna vyšetření",
+    "allowedTypesCounter": "{{selected}} z {{total}} vybráno",
+    "selectAllTypes": "Vybrat vše",
+    "clearTypes": "Zrušit výběr",
+    "noExaminationTypes": "Pro toto centrum nejsou dostupné žádné typy vyšetření.",
     "stats": {
       "total": "Slotů celkem",
       "available": "Volné",

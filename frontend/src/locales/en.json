@@ -211,6 +211,10 @@
     "viewDay": "Viewed day",
     "noPublicNote": "No public note",
     "anyExaminationType": "All examinations",
+    "allowedTypesCounter": "{{selected}} of {{total}} selected",
+    "selectAllTypes": "Select all",
+    "clearTypes": "Clear selection",
+    "noExaminationTypes": "No examination types are available for this center.",
     "stats": {
       "total": "Total slots",
       "available": "Available",

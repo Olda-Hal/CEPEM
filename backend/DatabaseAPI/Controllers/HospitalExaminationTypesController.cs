@@ -36,6 +36,7 @@ public class HospitalExaminationTypesController : ControllerBase
                         ? het.ExaminationType.NameTranslation!.NL ?? het.ExaminationType.NameTranslation.EN
                         : het.ExaminationType.NameTranslation!.EN
             })
+            .Where(type => !string.IsNullOrWhiteSpace(type.Name))
             .OrderBy(x => x.Name)
             .ToListAsync();
 

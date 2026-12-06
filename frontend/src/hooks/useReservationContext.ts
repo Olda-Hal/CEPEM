@@ -118,7 +118,20 @@ export function useReservationExaminationTypes(hospitalId: string) {
 
   const examinationTypes = useMemo(() => {
     const hospital = hospitalTypes.data ?? [];
-    return hospital.length > 0 ? hospital : globalTypes.data ?? [];
+    const source = hospital.length > 0 ? hospital : (globalTypes.data ?? []);
+    // A malformed translation would render as an empty checkbox. Drop empty
+    // and duplicate entries so every row has a visible, unique label.
+    const seen = new Set<number>();
+    return source.filter((type) => {
+      if (!type || !Number.isFinite(type.id) || seen.has(type.id)) {
+        return false;
+      }
+      if (typeof type.name !== 'string' || type.name.trim().length === 0) {
+        return false;
+      }
+      seen.add(type.id);
+      return true;
+    });
   }, [hospitalTypes.data, globalTypes.data]);
 
   return {

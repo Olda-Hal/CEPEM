@@ -4,18 +4,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
 import { apiClient, ApiError } from '../utils/api';
 import { hasRole, isAdmin } from '../utils/roles';
-import {
-  ReservationSlot,
-  ReservationSlotStatus,
-  UpdateReservationSlotRequest
-} from '../types';
+import { ReservationSlot, ReservationSlotStatus, UpdateReservationSlotRequest } from '../types';
 import './ReservationSlotsPage.css';
 import './ReservationsShared.css';
 import { useToast } from '../contexts/ToastContext';
+import { AllowedExaminationTypesPicker } from '../components/reservations/AllowedExaminationTypesPicker';
 import { BookingPanel } from '../components/reservations/BookingPanel';
 import { ReservationPageHeader } from '../components/reservations/ReservationPageHeader';
 import { SavedViews } from '../components/SavedViews';
-import { useReservationContext, useReservationExaminationTypes } from '../hooks/useReservationContext';
+import {
+  useReservationContext,
+  useReservationExaminationTypes
+} from '../hooks/useReservationContext';
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat('cs-CZ', { dateStyle: 'medium' }).format(new Date(value));
@@ -120,9 +120,7 @@ export const ReservationSlotsPage: React.FC = () => {
     setEditPublicNote(selectedSlot.publicNote ?? '');
     setEditInternalNote(selectedSlot.internalNote ?? '');
     setEditStatus(selectedSlot.status);
-    setEditAllowedTypeIds(
-      selectedSlot.allowedExaminationTypes?.map((type) => type.id) ?? []
-    );
+    setEditAllowedTypeIds(selectedSlot.allowedExaminationTypes?.map((type) => type.id) ?? []);
   }, [selectedSlot]);
 
   // The selection must not survive the deletion of the selected slot.
@@ -463,7 +461,10 @@ export const ReservationSlotsPage: React.FC = () => {
                               </button>
                             )}
 
-                            <button className="ghost-button" onClick={() => setSelectedSlotId(slot.id)}>
+                            <button
+                              className="ghost-button"
+                              onClick={() => setSelectedSlotId(slot.id)}
+                            >
                               {t('reservationSlots.table.edit')}
                             </button>
 
@@ -568,28 +569,13 @@ export const ReservationSlotsPage: React.FC = () => {
                                 </select>
                               </label>
                               <div className="full-width">
-                                <span>{t('reservationSlots.editor.allowedTypes')}</span>
-                                <p className="booking-hint">
-                                  {t('reservationSlots.editor.allowedTypesHint')}
-                                </p>
-                                <div className="allowed-type-list">
-                                  {examinationTypes.map((type) => (
-                                    <label key={type.id} className="allowed-type-option">
-                                      <input
-                                        type="checkbox"
-                                        checked={editAllowedTypeIds.includes(type.id)}
-                                        onChange={(event) =>
-                                          setEditAllowedTypeIds((current) =>
-                                            event.target.checked
-                                              ? [...current, type.id]
-                                              : current.filter((id) => id !== type.id)
-                                          )
-                                        }
-                                      />
-                                      <span>{type.name}</span>
-                                    </label>
-                                  ))}
-                                </div>
+                                <AllowedExaminationTypesPicker
+                                  options={examinationTypes}
+                                  selectedIds={editAllowedTypeIds}
+                                  onChange={setEditAllowedTypeIds}
+                                  label={t('reservationSlots.editor.allowedTypes')}
+                                  hint={t('reservationSlots.editor.allowedTypesHint')}
+                                />
                               </div>
                             </div>
 

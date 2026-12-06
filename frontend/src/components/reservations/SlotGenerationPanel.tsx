@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient, ApiError } from '../../utils/api';
 import { useToast } from '../../contexts/ToastContext';
+import { AllowedExaminationTypesPicker } from './AllowedExaminationTypesPicker';
 import {
   CreateReservationSlotItemRequest,
   CreateReservationSlotsRequest,
@@ -182,26 +183,13 @@ export const SlotGenerationPanel: React.FC<SlotGenerationPanelProps> = ({
           </select>
         </label>
         <div className="full-width">
-          <span>{t('reservationSlots.create.allowedTypes')}</span>
-          <p className="booking-hint">{t('reservationSlots.create.allowedTypesHint')}</p>
-          <div className="allowed-type-list">
-            {examinationTypes.map((type) => (
-              <label key={type.id} className="allowed-type-option">
-                <input
-                  type="checkbox"
-                  checked={allowedTypeIds.includes(type.id)}
-                  onChange={(event) =>
-                    setAllowedTypeIds((current) =>
-                      event.target.checked
-                        ? [...current, type.id]
-                        : current.filter((id) => id !== type.id)
-                    )
-                  }
-                />
-                <span>{type.name}</span>
-              </label>
-            ))}
-          </div>
+          <AllowedExaminationTypesPicker
+            options={examinationTypes}
+            selectedIds={allowedTypeIds}
+            onChange={setAllowedTypeIds}
+            label={t('reservationSlots.create.allowedTypes')}
+            hint={t('reservationSlots.create.allowedTypesHint')}
+          />
         </div>
       </div>
 
