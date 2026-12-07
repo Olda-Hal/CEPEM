@@ -133,6 +133,15 @@ docker compose -p cepem-prod --env-file .env --env-file .deploy.env \
 
 Note: Container ports are exposed only to localhost (127.0.0.1), not publicly. Nginx reverse proxy handles all external traffic.
 
+All manual `docker compose` commands must use the deployment project and both
+env files, because the Compose file is pull-only and requires `IMAGE_TAG`:
+
+```bash
+cd /opt/cepem/prod
+alias cepem-compose='docker compose -p cepem-prod --env-file .env --env-file .deploy.env -f docker-compose.prod.yml'
+cepem-compose ps
+```
+
 ## Verification
 
 1. Visit `https://your-domain.com` - should load frontend with valid SSL
