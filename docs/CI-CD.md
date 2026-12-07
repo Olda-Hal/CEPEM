@@ -141,9 +141,16 @@ ansible-playbook -i inventory/hosts.yml playbooks/migrate-to-opt.yml \
   -e website_src=/path/to/CEPEM-website
 ```
 
-`image_tag` must exist in GHCR (push `main` once first). Without an image tag
-the playbook only moves files and stops the legacy stack — do not leave it in
-that state in production.
+`image_tag` must exist in GHCR (push `main` once first). The playbook refuses
+to stop production or the website without a replacement image tag.
+
+After the migration:
+
+- update any host `cron`/systemd timer that still points to
+  `/home/olda/programovani/CEPEM/scripts/backup_daily.sh` so it uses
+  `/opt/cepem/prod/scripts/backup_daily.sh`;
+- disable the legacy nginx site once the new config validates;
+- keep `/opt/cepem/backups/legacy/` until a restore test passes.
 
 ### 6. Staging environment files
 
