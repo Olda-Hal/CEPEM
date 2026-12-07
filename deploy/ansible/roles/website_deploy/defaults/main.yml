@@ -1,0 +1,5 @@
+---
+website_target_env: prod
+website_image_tag: ""
+website_src: ""
+website_target_dir: "{{ website_dir if website_target_env == 'prod' else website_staging_dir }}"

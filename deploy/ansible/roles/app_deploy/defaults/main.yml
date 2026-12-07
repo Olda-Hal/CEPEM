@@ -1,0 +1,4 @@
+---
+target_env: prod
+image_tag: ""
+target_dir: "{{ prod_dir if target_env == 'prod' else staging_dir }}"

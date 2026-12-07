@@ -1,0 +1,179 @@
+---
+# One-off migration from the legacy checkout to /opt/cepem.
+#
+# Run this during a maintenance window. It stops the old stack, moves the
+# environment file and uploads, and (when image tags are supplied) starts the
+# new pull-only stack. Database volumes are named explicitly, so `down` does
+# not delete them.
+#
+#   ansible-playbook playbooks/migrate-to-opt.yml \
+#     -e image_tag=sha-<commit> \
+#     -e website_image_tag=sha-<commit> \
+#     -e website_src=/path/to/CEPEM-website-checkout
+#
+# Run bootstrap.yml afterwards to install the new nginx configs and staging
+# subdomains.
+- name: Migrate CEPEM to /opt/cepem
+  hosts: cepem
+  become: true
+  gather_facts: true
+  roles:
+    - role: common
+      tags: [common]
+  tasks:
+    - name: Check the legacy production checkout
+      ansible.builtin.stat:
+        path: "{{ legacy_prod_dir }}/.env"
+      register: legacy_env
+
+    - name: Check whether the new production checkout already exists
+      ansible.builtin.stat:
+        path: "{{ prod_dir }}/.env"
+      register: new_env
+
+    - name: Stop when there is nothing to migrate
+      ansible.builtin.debug:
+        msg: >-
+          {{ prod_dir }}/.env already exists; migration was already done.
+          Nothing changed.
+      when: new_env.stat.exists
+
+    - name: Require the legacy checkout
+      ansible.builtin.fail:
+        msg: "Legacy checkout not found at {{ legacy_prod_dir }}/.env"
+      when: not legacy_env.stat.exists
+
+    - name: Create target data directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+      loop:
+        - "{{ prod_dir }}/data/patient-photos"
+        - "{{ prod_dir }}/data/patient-documents"
+        - "{{ website_dir }}"
+
+    - name: Copy the production environment file
+      ansible.builtin.copy:
+        src: "{{ legacy_prod_dir }}/.env"
+        dest: "{{ prod_dir }}/.env"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Back up the database before stopping the legacy stack
+      ansible.builtin.command:
+        cmd: "{{ cepem_root }}/scripts/deploy/pre-deploy-backup.sh migrate-to-opt"
+      register: migration_backup
+      changed_when: true
+
+    - name: Show the migration backup
+      ansible.builtin.debug:
+        var: migration_backup.stdout_lines
+
+    - name: Require a tested image tag before stopping production
+      ansible.builtin.assert:
+        that:
+          - image_tag is defined
+          - image_tag | length > 0
+          - image_tag != 'latest'
+        fail_msg: >-
+          Pass -e image_tag=sha-<commit> from a successful main pipeline run.
+          The playbook refuses to stop production without a replacement image.
+
+    - name: Stop the legacy production stack
+      ansible.builtin.command:
+        cmd: >-
+          docker compose
+          --project-directory {{ legacy_prod_dir }}
+          -f {{ legacy_prod_dir }}/docker-compose.prod.yml
+          down --remove-orphans
+      when: legacy_env.stat.exists
+
+    - name: Copy production uploads
+      ansible.builtin.command:
+        cmd: >-
+          rsync -a {{ legacy_prod_dir }}/data/
+          {{ prod_dir }}/data/
+
+    - name: Check for legacy backups
+      ansible.builtin.stat:
+        path: "{{ legacy_prod_dir }}/backups"
+      register: legacy_backups
+
+    - name: Copy legacy backups
+      ansible.builtin.command:
+        cmd: >-
+          rsync -a {{ legacy_prod_dir }}/backups/
+          {{ backups_dir }}/legacy/
+      when: legacy_backups.stat.isdir | default(false)
+
+    - name: Check the legacy website checkout
+      ansible.builtin.stat:
+        path: "{{ legacy_website_dir }}/.env"
+      register: legacy_website_env
+
+    - name: Require a website image before stopping the legacy website
+      ansible.builtin.assert:
+        that:
+          - website_image_tag is defined
+          - website_image_tag | length > 0
+          - website_src is defined
+          - website_src | length > 0
+        fail_msg: >-
+          Pass -e website_image_tag=sha-<commit> and -e website_src=<checkout>.
+          The playbook refuses to stop the website without a replacement image.
+      when: legacy_website_env.stat.exists
+
+    - name: Stop the legacy website stack
+      ansible.builtin.command:
+        cmd: >-
+          docker compose
+          --project-directory {{ legacy_website_dir }}
+          -f {{ legacy_website_dir }}/docker-compose.yml
+          down --remove-orphans
+      when: legacy_website_env.stat.exists
+
+    - name: Copy the website environment file
+      ansible.builtin.copy:
+        src: "{{ legacy_website_dir }}/.env"
+        dest: "{{ website_dir }}/.env"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when: legacy_website_env.stat.exists
+
+    - name: Deploy the production application stack
+      ansible.builtin.include_role:
+        name: app_deploy
+      vars:
+        target_env: prod
+        image_tag: "{{ image_tag }}"
+      when: image_tag is defined and image_tag | length > 0
+
+    - name: Deploy the production website stack
+      ansible.builtin.include_role:
+        name: website_deploy
+      vars:
+        website_target_env: prod
+        website_image_tag: "{{ website_image_tag }}"
+        website_src: "{{ website_src }}"
+      when:
+        - website_image_tag is defined
+        - website_image_tag | length > 0
+        - website_src is defined
+        - website_src | length > 0
+
+    - name: Next steps
+      ansible.builtin.debug:
+        msg:
+          - "Production files now live in {{ prod_dir }}."
+          - "Website files now live in {{ website_dir }}."
+          - "Create {{ staging_dir }}/.env from .env.staging.example."
+          - "Create {{ website_staging_dir }}/.env for the website staging stack."
+          - "Add DNS A records for {{ staging_domain }} and {{ website_staging_domain }}."
+          - "Run playbooks/bootstrap.yml to install nginx and Let's Encrypt certificates."

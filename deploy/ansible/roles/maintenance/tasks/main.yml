@@ -1,0 +1,10 @@
+---
+- name: Prune old Docker images
+  ansible.builtin.command:
+    cmd: "{{ cepem_root }}/scripts/deploy/prune-images.sh"
+  register: prune_result
+  changed_when: false
+
+- name: Show Docker disk usage
+  ansible.builtin.debug:
+    var: prune_result.stdout_lines

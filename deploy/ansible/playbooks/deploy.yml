@@ -1,0 +1,27 @@
+---
+- name: Deploy a CEPEM application image
+  hosts: cepem
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Validate deploy arguments
+      ansible.builtin.assert:
+        that:
+          - target_env is defined
+          - target_env in ['prod', 'staging']
+          - image_tag is defined
+          - image_tag | length > 0
+          - image_tag != 'latest'
+          - allow_placeholder_domains | bool
+            or (target_env == 'prod' and cepem_domain != 'cepem.example.com')
+            or (target_env == 'staging' and staging_domain != 'staging.cepem.example.com')
+        fail_msg: >-
+          Set target_env=prod|staging, an immutable image_tag and real domains
+          (or allow_placeholder_domains=true for a dry run).
+  roles:
+    - role: common
+      tags: [common]
+    - role: app_deploy
+      tags: [deploy]
+    - role: maintenance
+      tags: [maintenance]

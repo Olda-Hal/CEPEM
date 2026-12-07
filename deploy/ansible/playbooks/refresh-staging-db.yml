@@ -1,0 +1,10 @@
+---
+- name: Rebuild staging from the production database
+  hosts: cepem
+  become: true
+  gather_facts: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: staging_refresh
+      tags: [refresh]

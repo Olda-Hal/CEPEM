@@ -1,0 +1,14 @@
+---
+nginx_sites_dir: /etc/nginx/sites-available
+nginx_enabled_dir: /etc/nginx/sites-enabled
+certbot_webroot: /var/www/certbot
+nginx_manage_app_prod: true
+nginx_manage_app_staging: true
+nginx_manage_website_prod: true
+nginx_manage_website_staging: true
+
+nginx_cert_domains: >-
+  {{ ([cepem_domain] if nginx_manage_app_prod | bool else [])
+     + ([staging_domain] if nginx_manage_app_staging | bool else [])
+     + ([website_domain] if nginx_manage_website_prod | bool else [])
+     + ([website_staging_domain] if nginx_manage_website_staging | bool else []) }}

@@ -1,0 +1,29 @@
+---
+- name: Deploy the CEPEM website
+  hosts: cepem
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Validate website deploy arguments
+      ansible.builtin.assert:
+        that:
+          - website_target_env is defined
+          - website_target_env in ['prod', 'staging']
+          - website_image_tag is defined
+          - website_image_tag | length > 0
+          - website_image_tag != 'latest'
+          - website_src is defined
+          - website_src | length > 0
+          - allow_placeholder_domains | bool
+            or (website_target_env == 'prod' and website_domain != 'www.cepem.example.com')
+            or (website_target_env == 'staging' and website_staging_domain != 'staging-web.cepem.example.com')
+        fail_msg: >-
+          Set website_target_env, an immutable website_image_tag, website_src
+          (checkout of CEPEM-website) and real domains.
+  roles:
+    - role: common
+      tags: [common]
+    - role: website_deploy
+      tags: [deploy]
+    - role: maintenance
+      tags: [maintenance]

@@ -1,0 +1,138 @@
+---
+- name: Validate public hostnames and the ACME e-mail
+  ansible.builtin.assert:
+    that:
+      - allow_placeholder_domains | bool or (cepem_domain != 'cepem.example.com')
+      - allow_placeholder_domains | bool or (staging_domain != 'staging.cepem.example.com')
+      - allow_placeholder_domains | bool or (website_domain != 'www.cepem.example.com')
+      - allow_placeholder_domains | bool or (website_staging_domain != 'staging-web.cepem.example.com')
+      - allow_placeholder_domains | bool or (acme_email != 'admin@example.com')
+    fail_msg: >-
+      Set real PROD_DOMAIN, STAGING_DOMAIN, PROD_WEB_DOMAIN, STAGING_WEB_DOMAIN
+      and ACME_EMAIL before requesting certificates.
+
+- name: Install nginx and certbot
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - certbot
+      - python3-certbot-nginx
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure nginx is enabled and running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Create the ACME webroot
+  ansible.builtin.file:
+    path: "{{ certbot_webroot }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Build the managed-site list
+  ansible.builtin.set_fact:
+    nginx_sites:
+      - name: cepem-app
+        template: app-prod.conf.j2
+        enabled: "{{ nginx_manage_app_prod | bool }}"
+      - name: cepem-app-staging
+        template: app-staging.conf.j2
+        enabled: "{{ nginx_manage_app_staging | bool }}"
+      - name: cepem-website
+        template: website-prod.conf.j2
+        enabled: "{{ nginx_manage_website_prod | bool }}"
+      - name: cepem-website-staging
+        template: website-staging.conf.j2
+        enabled: "{{ nginx_manage_website_staging | bool }}"
+
+- name: Check existing certificates
+  ansible.builtin.stat:
+    path: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
+  loop: "{{ nginx_cert_domains }}"
+  register: nginx_cert_stats
+
+- name: Deploy temporary HTTP-only blocks for the first certificate
+  ansible.builtin.template:
+    src: acme-bootstrap.conf.j2
+    dest: "{{ nginx_sites_dir }}/cepem-acme.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  when: nginx_cert_stats.results | selectattr('stat.exists', 'equalto', false) | list | length > 0
+
+- name: Enable the temporary HTTP-only blocks
+  ansible.builtin.file:
+    src: "{{ nginx_sites_dir }}/cepem-acme.conf"
+    dest: "{{ nginx_enabled_dir }}/cepem-acme.conf"
+    state: link
+  when: nginx_cert_stats.results | selectattr('stat.exists', 'equalto', false) | list | length > 0
+  notify: Reload nginx
+
+- name: Apply the temporary configuration before requesting certificates
+  ansible.builtin.meta: flush_handlers
+
+- name: Obtain a certificate for each managed hostname
+  ansible.builtin.command:
+    cmd: >-
+      certbot certonly --webroot -w {{ certbot_webroot }}
+      --non-interactive --agree-tos --email {{ acme_email }}
+      --cert-name {{ item }} -d {{ item }}
+      {{ '--staging' if letsencrypt_staging | bool else '' }}
+    creates: "/etc/letsencrypt/live/{{ item }}/fullchain.pem"
+  loop: "{{ nginx_cert_domains }}"
+
+- name: Install managed site configuration
+  ansible.builtin.template:
+    src: "{{ item.template }}"
+    dest: "{{ nginx_sites_dir }}/{{ item.name }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ nginx_sites }}"
+  when: item.enabled | bool
+  notify: Reload nginx
+
+- name: Enable managed sites
+  ansible.builtin.file:
+    src: "{{ nginx_sites_dir }}/{{ item.name }}.conf"
+    dest: "{{ nginx_enabled_dir }}/{{ item.name }}.conf"
+    state: link
+  loop: "{{ nginx_sites }}"
+  when: item.enabled | bool
+  notify: Reload nginx
+
+- name: Disable managed sites that are turned off
+  ansible.builtin.file:
+    path: "{{ nginx_enabled_dir }}/{{ item.name }}.conf"
+    state: absent
+  loop: "{{ nginx_sites }}"
+  when: not (item.enabled | bool)
+  notify: Reload nginx
+
+- name: Remove the temporary ACME site
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ nginx_enabled_dir }}/cepem-acme.conf"
+    - "{{ nginx_sites_dir }}/cepem-acme.conf"
+  notify: Reload nginx
+
+- name: Validate the complete nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Reload nginx after validation
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure the certbot renewal timer is enabled
+  ansible.builtin.systemd:
+    name: certbot.timer
+    enabled: true
+    state: started

@@ -1,0 +1,10 @@
+---
+- name: Run CEPEM server maintenance
+  hosts: cepem
+  become: true
+  gather_facts: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: maintenance
+      tags: [maintenance]

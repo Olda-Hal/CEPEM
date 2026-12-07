@@ -1,0 +1,27 @@
+---
+- name: Check staging refresh prerequisites
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ prod_dir }}/.env"
+    - "{{ staging_dir }}/.env"
+    - "{{ prod_dir }}/docker-compose.prod.yml"
+    - "{{ staging_dir }}/docker-compose.staging.yml"
+    - "{{ cepem_root }}/scripts/deploy/refresh-staging-db.sh"
+  register: refresh_prereqs
+
+- name: Fail when a staging refresh prerequisite is missing
+  ansible.builtin.fail:
+    msg: "Missing staging refresh prerequisite: {{ item.item }}"
+  loop: "{{ refresh_prereqs.results }}"
+  when: not item.stat.exists
+
+- name: Rebuild staging from the production database
+  ansible.builtin.command:
+    cmd: "{{ cepem_root }}/scripts/deploy/refresh-staging-db.sh"
+  register: refresh_result
+  changed_when: true
+
+- name: Show staging refresh output
+  ansible.builtin.debug:
+    var: refresh_result.stdout_lines

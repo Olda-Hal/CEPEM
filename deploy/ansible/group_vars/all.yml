@@ -1,0 +1,52 @@
+---
+# Shared deployment variables. Domains and the ACME e-mail are usually passed
+# from GitHub repository variables / -e on the command line; the defaults are
+# placeholders so `--syntax-check` works locally.
+
+cepem_root: /opt/cepem
+prod_dir: "{{ cepem_root }}/prod"
+staging_dir: "{{ cepem_root }}/staging"
+website_dir: "{{ cepem_root }}/website"
+website_staging_dir: "{{ cepem_root }}/website-staging"
+backups_dir: "{{ cepem_root }}/backups"
+logs_dir: "{{ cepem_root }}/logs"
+
+# Legacy locations used once by migrate-to-opt.yml.
+legacy_prod_dir: /home/olda/programovani/CEPEM
+legacy_website_dir: /home/olda/programovani/github/CEPEM-website
+
+# Public hostnames.
+cepem_domain: "{{ lookup('env', 'PROD_DOMAIN') | default('cepem.example.com', true) }}"
+staging_domain: "{{ lookup('env', 'STAGING_DOMAIN') | default('staging.cepem.example.com', true) }}"
+website_domain: "{{ lookup('env', 'PROD_WEB_DOMAIN') | default('www.cepem.example.com', true) }}"
+website_staging_domain: "{{ lookup('env', 'STAGING_WEB_DOMAIN') | default('staging-web.cepem.example.com', true) }}"
+acme_email: "{{ lookup('env', 'ACME_EMAIL') | default('admin@example.com', true) }}"
+letsencrypt_staging: false
+allow_placeholder_domains: false
+
+# Container-facing ports on the host loopback.
+prod_frontend_port: 3000
+prod_healthcare_port: 5000
+prod_database_port: 5001
+prod_grafana_port: 3001
+staging_frontend_port: 3100
+staging_healthcare_port: 5100
+staging_database_port: 5101
+website_frontend_port: 3011
+website_backend_port: 8001
+website_staging_frontend_port: 3111
+website_staging_backend_port: 8101
+
+# Images.
+ghcr_user: Olda-Hal
+app_image_prefix: ghcr.io/olda-hal/cepem
+website_image_prefix: ghcr.io/olda-hal/cepem-website
+ghcr_token_file: "{{ cepem_root }}/.ghcr_token"
+
+# Weekly staging database refresh (Sunday 00:15 server time).
+staging_refresh_enabled: true
+staging_refresh_minute: "15"
+staging_refresh_hour: "0"
+staging_refresh_weekday: "0"
+
+repo_root: "{{ playbook_dir | dirname | dirname | dirname }}"

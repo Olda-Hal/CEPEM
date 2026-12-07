@@ -1,0 +1,83 @@
+---
+- name: Validate deploy arguments
+  ansible.builtin.assert:
+    that:
+      - target_env in ['prod', 'staging']
+      - image_tag | length > 0
+      - image_tag != 'latest'
+    fail_msg: "Pass target_env=prod|staging and an immutable image_tag (not 'latest')."
+
+- name: Copy application Compose files
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/{{ item }}"
+    dest: "{{ target_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - docker-compose.prod.yml
+    - docker-compose.staging.yml
+
+- name: Publish the staging environment template
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/.env.staging.example"
+    dest: "{{ staging_dir }}/.env.staging.example"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create the application scripts directory
+  ansible.builtin.file:
+    path: "{{ target_dir }}/scripts"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the backup and key-rotation scripts
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/scripts/{{ item }}"
+    dest: "{{ target_dir }}/scripts/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - backup_daily.sh
+    - reencrypt.py
+
+- name: Check that the target environment file exists
+  ansible.builtin.stat:
+    path: "{{ target_dir }}/.env"
+  register: target_env_file
+
+- name: Explain how to create a missing environment file
+  ansible.builtin.fail:
+    msg: >-
+      {{ target_dir }}/.env is missing. Create it from
+      .env.example / .env.staging.example and keep it mode 0600.
+      Ansible never overwrites production secrets.
+  when: not target_env_file.stat.exists
+
+- name: Check that the GHCR read token exists
+  ansible.builtin.stat:
+    path: "{{ ghcr_token_file }}"
+  register: ghcr_token
+
+- name: Explain how to create the GHCR token
+  ansible.builtin.fail:
+    msg: >-
+      {{ ghcr_token_file }} is missing. Create a GitHub fine-grained token
+      with read:packages access and store it in that file (mode 0600).
+  when: not ghcr_token.stat.exists
+
+- name: Deploy {{ target_env }}
+  ansible.builtin.command:
+    cmd: >-
+      {{ cepem_root }}/scripts/deploy/deploy-env.sh
+      {{ target_env }} {{ image_tag }}
+  register: deploy_result
+  changed_when: true
+
+- name: Show deploy output
+  ansible.builtin.debug:
+    var: deploy_result.stdout_lines

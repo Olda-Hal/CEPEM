@@ -1,0 +1,107 @@
+---
+- name: Verify Docker is installed
+  ansible.builtin.command: docker --version
+  changed_when: false
+  register: docker_version
+- name: Verify Docker Compose v2 is installed
+  ansible.builtin.command: docker compose version
+  changed_when: false
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - rsync
+      - curl
+      - gzip
+      - cron
+      - logrotate
+      - jq
+      - gpg
+      - util-linux
+      - python3-docker
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create CEPEM directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - "{{ cepem_root }}"
+    - "{{ prod_dir }}"
+    - "{{ staging_dir }}"
+    - "{{ website_dir }}"
+    - "{{ website_staging_dir }}"
+    - "{{ backups_dir }}"
+    - "{{ logs_dir }}"
+
+- name: Install server-side deploy scripts
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/scripts/deploy/"
+    dest: "{{ cepem_root }}/scripts/deploy/"
+    owner: root
+    group: root
+    mode: "0755"
+    directory_mode: "0755"
+
+- name: Ensure Docker networks exist
+  community.docker.docker_network:
+    name: "{{ item }}"
+    driver: bridge
+    state: present
+  loop:
+    - cepem_network
+    - cepem_staging_network
+
+- name: Stat secret files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ ghcr_token_file }}"
+    - "{{ prod_dir }}/.env"
+    - "{{ staging_dir }}/.env"
+    - "{{ website_dir }}/.env"
+    - "{{ website_staging_dir }}/.env"
+  register: secret_stats
+
+- name: Protect secret files
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ secret_stats.results }}"
+  when: item.stat.exists
+
+- name: Schedule the weekly staging database refresh
+  ansible.builtin.cron:
+    name: cepem-staging-refresh
+    minute: "{{ staging_refresh_minute }}"
+    hour: "{{ staging_refresh_hour }}"
+    weekday: "{{ staging_refresh_weekday }}"
+    user: root
+    job: >-
+      {{ cepem_root }}/scripts/deploy/refresh-staging-db.sh
+      >> {{ logs_dir }}/staging-refresh.log 2>&1
+  when: staging_refresh_enabled | bool
+
+- name: Configure log rotation for deploy logs
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/cepem
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      {{ logs_dir }}/*.log {
+          weekly
+          rotate 8
+          compress
+          delaycompress
+          missingok
+          notifempty
+          copytruncate
+      }

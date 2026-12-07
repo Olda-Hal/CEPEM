@@ -1,0 +1,27 @@
+---
+- name: Roll an environment back to the previous image tag
+  hosts: cepem
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Validate rollback target
+      ansible.builtin.assert:
+        that:
+          - rollback_target is defined
+          - rollback_target in ['prod', 'staging', 'website-prod', 'website-staging']
+
+    - name: Roll the application back
+      ansible.builtin.command:
+        cmd: "{{ cepem_root }}/scripts/deploy/rollback-env.sh {{ rollback_target }}"
+      when: rollback_target in ['prod', 'staging']
+      register: app_rollback
+
+    - name: Roll the website back
+      ansible.builtin.command:
+        cmd: "{{ cepem_root }}/scripts/deploy/rollback-website-env.sh {{ rollback_target | regex_replace('^website-', '') }}"
+      when: rollback_target in ['website-prod', 'website-staging']
+      register: website_rollback
+
+    - name: Show rollback output
+      ansible.builtin.debug:
+        msg: "{{ (app_rollback.stdout_lines | default([])) + (website_rollback.stdout_lines | default([])) }}"

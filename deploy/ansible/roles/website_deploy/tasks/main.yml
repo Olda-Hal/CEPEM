@@ -1,0 +1,66 @@
+---
+- name: Validate website deploy arguments
+  ansible.builtin.assert:
+    that:
+      - website_target_env in ['prod', 'staging']
+      - website_image_tag | length > 0
+      - website_image_tag != 'latest'
+      - website_src | length > 0
+    fail_msg: "Pass website_target_env, website_image_tag and website_src (checkout of CEPEM-website)."
+
+- name: Check the website checkout
+  ansible.builtin.stat:
+    path: "{{ website_src }}/docker-compose.prod.yml"
+  register: website_compose
+
+- name: Explain a missing website checkout
+  ansible.builtin.fail:
+    msg: "website_src does not contain docker-compose.prod.yml: {{ website_src }}"
+  when: not website_compose.stat.exists
+
+- name: Copy website Compose files
+  ansible.builtin.copy:
+    src: "{{ website_src }}/{{ item }}"
+    dest: "{{ website_target_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - docker-compose.prod.yml
+    - docker-compose.staging.yml
+
+- name: Check that the website environment file exists
+  ansible.builtin.stat:
+    path: "{{ website_target_dir }}/.env"
+  register: website_env
+
+- name: Explain how to create a missing website environment file
+  ansible.builtin.fail:
+    msg: >-
+      {{ website_target_dir }}/.env is missing. Create it from the
+      CEPEM-website .env.example and keep it mode 0600.
+  when: not website_env.stat.exists
+
+- name: Check that the GHCR read token exists
+  ansible.builtin.stat:
+    path: "{{ ghcr_token_file }}"
+  register: ghcr_token
+
+- name: Explain how to create the GHCR token
+  ansible.builtin.fail:
+    msg: >-
+      {{ ghcr_token_file }} is missing. Create a GitHub fine-grained token
+      with read:packages access and store it in that file (mode 0600).
+  when: not ghcr_token.stat.exists
+
+- name: Deploy website {{ website_target_env }}
+  ansible.builtin.command:
+    cmd: >-
+      {{ cepem_root }}/scripts/deploy/deploy-website-env.sh
+      {{ website_target_env }} {{ website_image_tag }}
+  register: website_deploy_result
+  changed_when: true
+
+- name: Show website deploy output
+  ansible.builtin.debug:
+    var: website_deploy_result.stdout_lines

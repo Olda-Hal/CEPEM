@@ -1,0 +1,18 @@
+# Temporary HTTP-only blocks used to obtain the first Let's Encrypt
+# certificate for every managed hostname. Removed from sites-enabled after the
+# final TLS configs are installed.
+{% for domain in nginx_cert_domains %}
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{ domain }};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 404;
+    }
+}
+{% endfor %}
