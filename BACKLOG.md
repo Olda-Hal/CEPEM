@@ -4,6 +4,20 @@ Seřazeno podle důležitosti. Začněte shora.
 Stav k 2026-11-04: všechny dokončené body byly z dokumentu odstraněny — níže
 zůstávají pouze otevřené úkoly a nápady.
 
+## CI/CD — zbývá dokončit nastavení na serveru a v GitHubu
+
+- Vytvořit GitHub Environments `production` (required reviewers) a `staging`.
+- Nastavit secrets `DEPLOY_HOST`, `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS` a variables
+  `PROD_DOMAIN`, `STAGING_DOMAIN`, `PROD_WEB_DOMAIN`, `STAGING_WEB_DOMAIN`,
+  `ACME_EMAIL`, `DEPLOY_USER` (viz `docs/CI-CD.md`).
+- Přidat DNS A záznamy pro staging subdomény a spustit `bootstrap.yml`.
+- Provést jednorázovou migraci do `/opt/cepem` (`migrate-to-opt.yml`) a vytvořit
+  `/opt/cepem/staging/.env` + `/opt/cepem/website-staging/.env`.
+- V CEPEM-website nastavit `CEPEM_DISPATCH_TOKEN` a `PROD_WEB_DOMAIN` /
+  `STAGING_WEB_DOMAIN`.
+- Zapnout branch protection na `main` (vyžadovat `CI/CD`), aby fungoval
+  Dependabot auto-merge.
+
 ## Chybí dodělat
 
 - **Pokračování Vyhodnocování** — navazující flow podle specifikace (jednání podle doporučení: kdo, co, kdy). Čeká na zadání.
