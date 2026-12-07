@@ -222,7 +222,9 @@ sudo nginx -t && sudo systemctl reload nginx
 ## Staging database refresh
 
 The staging database is a **clone of production**, rebuilt weekly on Sunday at
-00:15 server time (configurable with `staging_refresh_*` variables).
+00:15 server time (configurable with `staging_refresh_*` variables). For a
+nightly refresh set `staging_refresh_weekday: "*"` and
+`staging_refresh_hour: "0"`.
 
 `refresh-staging-db.sh`:
 
@@ -238,6 +240,11 @@ The staging database is a **clone of production**, rebuilt weekly on Sunday at
 If a development migration fails on production data, staging stays down and
 the cron log contains the error. That is the intended safety gate. The next
 successful refresh rebuilds it.
+
+The database dump and the upload `rsync` are not one atomic snapshot. A test
+record created exactly during the refresh window can reference a file that is
+not in the copied set yet; the next refresh fixes it. This is acceptable for a
+test clone and does not affect production.
 
 Manual refresh: **Actions → Refresh staging database → Run workflow**.
 Logs: `/opt/cepem/logs/staging-refresh.log`.
