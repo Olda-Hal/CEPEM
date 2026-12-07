@@ -423,6 +423,15 @@ jobs:
           pip install ansible-core==2.19.4
           ansible-galaxy collection install community.docker
 
+      - name: Check deploy configuration
+        run: |
+          missing=0
+          [[ -n "${{ secrets.DEPLOY_HOST }}" ]] || { echo "::error::DEPLOY_HOST secret is not set"; missing=1; }
+          [[ -n "${{ secrets.SSH_PRIVATE_KEY }}" ]] || { echo "::error::SSH_PRIVATE_KEY secret is not set"; missing=1; }
+          [[ -n "${{ secrets.SSH_KNOWN_HOSTS }}" ]] || { echo "::error::SSH_KNOWN_HOSTS secret is not set"; missing=1; }
+          [[ -n "${{ vars.STAGING_DOMAIN }}" ]] || { echo "::error::STAGING_DOMAIN variable is not set"; missing=1; }
+          exit $missing
+
       - name: Configure SSH
         run: |
           install -m 700 -d ~/.ssh
@@ -472,6 +481,15 @@ jobs:
         run: |
           pip install ansible-core==2.19.4
           ansible-galaxy collection install community.docker
+
+      - name: Check deploy configuration
+        run: |
+          missing=0
+          [[ -n "${{ secrets.DEPLOY_HOST }}" ]] || { echo "::error::DEPLOY_HOST secret is not set"; missing=1; }
+          [[ -n "${{ secrets.SSH_PRIVATE_KEY }}" ]] || { echo "::error::SSH_PRIVATE_KEY secret is not set"; missing=1; }
+          [[ -n "${{ secrets.SSH_KNOWN_HOSTS }}" ]] || { echo "::error::SSH_KNOWN_HOSTS secret is not set"; missing=1; }
+          [[ -n "${{ vars.PROD_DOMAIN }}" ]] || { echo "::error::PROD_DOMAIN variable is not set"; missing=1; }
+          exit $missing
 
       - name: Configure SSH
         run: |
