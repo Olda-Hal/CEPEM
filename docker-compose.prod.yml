@@ -1,3 +1,8 @@
+# Production stack. Images are built and tested in GitHub Actions and pulled
+# from GHCR; this file never builds on the server. IMAGE_TAG is written by
+# scripts/deploy/deploy-env.sh (Ansible) and must be an immutable commit tag.
+name: cepem-prod
+
 x-logging: &default-logging
   options:
     max-size: "10m"
@@ -26,9 +31,8 @@ services:
       - cepem_network
 
   healthcare-api:
-    build:
-      context: ./backend
-      dockerfile: HealthcareAPI/Dockerfile
+    image: ghcr.io/olda-hal/cepem-healthcare-api:${IMAGE_TAG:?IMAGE_TAG must be set}
+    pull_policy: always
     restart: unless-stopped
     logging: *default-logging
     ports:
@@ -76,8 +80,8 @@ services:
 
   # Paper intake-form digitisation (OCR + optional vision model).
   ai-service:
-    build:
-      context: ./backend/AIService
+    image: ghcr.io/olda-hal/cepem-ai-service:${IMAGE_TAG:?IMAGE_TAG must be set}
+    pull_policy: always
     restart: unless-stopped
     logging: *default-logging
     environment:
@@ -95,9 +99,8 @@ services:
       - cepem_network
 
   database-api:
-    build:
-      context: ./backend
-      dockerfile: DatabaseAPI/Dockerfile
+    image: ghcr.io/olda-hal/cepem-database-api:${IMAGE_TAG:?IMAGE_TAG must be set}
+    pull_policy: always
     restart: unless-stopped
     logging: *default-logging
     ports:
@@ -176,15 +179,8 @@ services:
 
 
   frontend:
-    build:
-      context: .
-      dockerfile: ./frontend/Dockerfile
-      args:
-        VITE_API_URL: ${VITE_API_URL:-}
-        # Public Grafana URL baked into the frontend. Empty falls back to the
-        # same-origin /grafana proxy in MonitoringPage.tsx.
-        VITE_GRAFANA_URL: ${VITE_GRAFANA_URL:-}
-        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+    image: ghcr.io/olda-hal/cepem-frontend:${IMAGE_TAG:?IMAGE_TAG must be set}
+    pull_policy: always
     ports:
       - "127.0.0.1:3000:3000"
     restart: unless-stopped
