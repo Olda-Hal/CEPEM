@@ -112,7 +112,6 @@
 
 .allowed-types-picker .allowed-type-option input[type='checkbox'] {
   appearance: auto;
-  -webkit-appearance: checkbox;
   flex: 0 0 auto;
   width: 1.05rem;
   height: 1.05rem;
