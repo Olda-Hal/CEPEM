@@ -28,17 +28,19 @@ WORKDIR /app
 # Install wait-for-it plus the document text/OCR toolchain (PDF text layer,
 # scanned PDFs and images). The service degrades to "Unavailable" when a
 # configured tool is missing, so this is not a hard runtime requirement.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends \
         wget \
         gosu \
         poppler-utils \
         tesseract-ocr \
         tesseract-ocr-ces \
         tesseract-ocr-eng \
-        tesseract-ocr-nld && \
-    wget -O /wait-for-it.sh https://raw.githubusercontent.com/vishnubob/wait-for-it/master/wait-for-it.sh && \
-    chmod +x /wait-for-it.sh && \
-    rm -rf /var/lib/apt/lists/*
+        tesseract-ocr-nld \
+    && wget -O /wait-for-it.sh https://raw.githubusercontent.com/vishnubob/wait-for-it/master/wait-for-it.sh \
+    && chmod +x /wait-for-it.sh \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=publish /app/publish .
 COPY DatabaseAPI/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

@@ -29,6 +29,11 @@ RUN echo "$BUILD_NUMBER" > dist/build_number.txt
 # Production stage
 FROM nginxinc/nginx-unprivileged:1.27-alpine
 
+# Pull the latest Alpine security fixes into the runtime image.
+USER root
+RUN apk upgrade --no-cache
+USER nginx
+
 # Copy build files to nginx
 COPY --from=build /app/dist /usr/share/nginx/html
 
