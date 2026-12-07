@@ -4,6 +4,11 @@ This document describes the deployment pipeline for **CEPEM** and
 **CEPEM-website**. Production and staging run side by side on one Linux
 server under `/opt/cepem`.
 
+> **First run:** until the GitHub Environments, secrets/variables and
+> `/opt/cepem` are prepared (sections below), the CI jobs pass but the deploy
+> jobs stop with explicit “secret/variable is not set” errors. That is
+> intentional fail-closed behaviour, not a broken pipeline.
+
 ## Branch model
 
 | Branch | Purpose | Pipeline |
