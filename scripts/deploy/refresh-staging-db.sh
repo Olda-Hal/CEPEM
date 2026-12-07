@@ -71,7 +71,7 @@ log "Dump ready: ${dump} ($(du -h "${dump}" | cut -f1))"
 
 log "Stopping staging application containers"
 compose_app "${STAGING_DIR}" "${STAGING_COMPOSE}" "cepem-staging" \
-    stop frontend healthcare-api database-api || true
+    stop frontend healthcare-api database-api
 
 log "Recreating staging database ${STAGING_DB}"
 docker exec "${STAGING_CONTAINER}" sh -c \

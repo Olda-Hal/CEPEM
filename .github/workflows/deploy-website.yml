@@ -70,6 +70,14 @@ jobs:
             exit 1
           fi
 
+      - name: Restrict production website deploys to main
+        if: inputs.environment == 'production'
+        run: |
+          if [[ '${{ inputs.website_ref }}' != 'main' ]]; then
+            echo "Production website deploys are only allowed from main." >&2
+            exit 1
+          fi
+
       - name: Deploy website via Ansible
         working-directory: deploy/ansible
         env:
