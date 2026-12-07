@@ -11,10 +11,7 @@ interface IntakeDigitisePreviewModalProps {
   onClose: () => void;
 }
 
-const displayValue = (
-  region: IntakeDigitisationRegion,
-  t: TFunction
-): string => {
+const displayValue = (region: IntakeDigitisationRegion, t: TFunction): string => {
   if (region.value === null || region.value === undefined || region.value === '') {
     return t('intakeDigitise.noValue');
   }

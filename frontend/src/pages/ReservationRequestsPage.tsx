@@ -5,10 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { apiClient, ApiError } from '../utils/api';
 import { ReservationPageHeader } from '../components/reservations/ReservationPageHeader';
-import {
-  addDaysToDateKey,
-  useReservationContext
-} from '../hooks/useReservationContext';
+import { addDaysToDateKey, useReservationContext } from '../hooks/useReservationContext';
 import { ReservationSlot } from '../types';
 import './ReservationSlotsPage.css';
 import './ReservationsShared.css';
@@ -132,11 +129,7 @@ export const ReservationRequestsPage: React.FC = () => {
           </label>
           <label>
             <span>{t('reservationSlots.requests.to')}</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-            />
+            <input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} />
           </label>
         </section>
 
@@ -188,9 +181,7 @@ export const ReservationRequestsPage: React.FC = () => {
                       </td>
                       <td>
                         <strong>
-                          {slot.hasPendingPerson
-                            ? slot.pendingPersonName
-                            : slot.personName || '-'}
+                          {slot.hasPendingPerson ? slot.pendingPersonName : slot.personName || '-'}
                         </strong>
                         {slot.hasPendingPerson && (
                           <span className="pending-badge">

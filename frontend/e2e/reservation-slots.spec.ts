@@ -36,8 +36,10 @@ test('date navigation changes the displayed day', async ({ page }) => {
 });
 
 test('creating a slot makes it appear in the table (admin)', async ({ page }) => {
-  await page.goto('/reservations');
-  await expect(page.locator('.slots-table')).toBeVisible({ timeout: 20_000 });
+  // Generation lives on its own route and navigates back to the overview
+  // with the generated day selected.
+  await page.goto('/reservations/create');
+  await expect(page.getByText(/generování slotů/i)).toBeVisible({ timeout: 20_000 });
 
   // Slots are created per hospital — pick the seeded demo hospital first.
   await page.getByLabel('Nemocnice').selectOption({ index: 1 });
@@ -47,7 +49,8 @@ test('creating a slot makes it appear in the table (admin)', async ({ page }) =>
   await submit.click();
 
   // The generated slots replace the empty-state row in the day table.
-  await expect(
-    page.locator('.slots-table tbody tr:not(:has(.empty-row))').first()
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/reservations(\?|$)/, { timeout: 15_000 });
+  await expect(page.locator('.slots-table tbody tr:not(:has(.empty-row))').first()).toBeVisible({
+    timeout: 15_000
+  });
 });
