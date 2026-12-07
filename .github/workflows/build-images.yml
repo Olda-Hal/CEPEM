@@ -12,16 +12,11 @@ on:
         required: false
         type: boolean
         default: false
-      vite_grafana_url:
-        description: Grafana URL baked into the frontend
+      environment:
+        description: Build target (production bakes Grafana/Sentry, staging does not)
         required: false
         type: string
-        default: ""
-      vite_sentry_dsn:
-        description: Sentry DSN baked into the frontend
-        required: false
-        type: string
-        default: ""
+        default: staging
     outputs:
       tag:
         description: Immutable image tag built from the commit
@@ -122,8 +117,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VITE_API_URL=
-            VITE_GRAFANA_URL=${{ inputs.vite_grafana_url }}
-            VITE_SENTRY_DSN=${{ inputs.vite_sentry_dsn }}
+            VITE_GRAFANA_URL=${{ inputs.environment == 'production' && vars.VITE_GRAFANA_URL || '' }}
+            VITE_SENTRY_DSN=${{ inputs.environment == 'production' && secrets.VITE_SENTRY_DSN || '' }}
             BUILD_NUMBER=${{ needs.prepare.outputs.tag }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}

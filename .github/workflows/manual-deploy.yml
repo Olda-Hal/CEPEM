@@ -32,8 +32,7 @@ jobs:
     with:
       ref: ${{ inputs.branch }}
       publish_latest: false
-      vite_grafana_url: ${{ inputs.target == 'production' && vars.VITE_GRAFANA_URL || '' }}
-      vite_sentry_dsn: ${{ inputs.target == 'production' && secrets.VITE_SENTRY_DSN || '' }}
+      environment: ${{ inputs.target == 'production' && 'production' || 'staging' }}
     secrets: inherit
 
   deploy:

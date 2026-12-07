@@ -397,8 +397,7 @@ jobs:
     with:
       ref: ${{ github.sha }}
       publish_latest: ${{ github.ref == 'refs/heads/main' }}
-      vite_grafana_url: ${{ github.ref == 'refs/heads/main' && vars.VITE_GRAFANA_URL || '' }}
-      vite_sentry_dsn: ${{ github.ref == 'refs/heads/main' && secrets.VITE_SENTRY_DSN || '' }}
+      environment: ${{ github.ref == 'refs/heads/main' && 'production' || 'staging' }}
     secrets: inherit
 
   deploy-staging:
