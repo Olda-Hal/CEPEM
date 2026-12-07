@@ -18,13 +18,18 @@
     - docker-compose.prod.yml
     - docker-compose.staging.yml
 
-- name: Publish the staging environment template
+- name: Publish the environment templates
   ansible.builtin.copy:
-    src: "{{ repo_root }}/.env.staging.example"
-    dest: "{{ staging_dir }}/.env.staging.example"
+    src: "{{ repo_root }}/{{ item.src }}"
+    dest: "{{ item.dest }}"
     owner: root
     group: root
     mode: "0644"
+  loop:
+    - src: .env.example
+      dest: "{{ target_dir }}/.env.example"
+    - src: .env.staging.example
+      dest: "{{ staging_dir }}/.env.staging.example"
 
 - name: Create the application scripts directory
   ansible.builtin.file:
