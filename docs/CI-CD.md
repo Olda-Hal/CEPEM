@@ -18,7 +18,9 @@ server under `/opt/cepem`.
 | `refactor`, `ci-cd-creation`, feature branches | Development | CI only (plus manual deploy) |
 
 `development` is created from the CI/CD branch once and is the branch that
-testers see on `https://staging.<domain>`.
+testers see on `https://staging.<domain>`. After every merge to `main`, merge
+`main` back into `development`; the `Development contains main` CI job blocks a
+staging deploy when the branch is behind.
 
 ## What happens on a merge to `main`
 
