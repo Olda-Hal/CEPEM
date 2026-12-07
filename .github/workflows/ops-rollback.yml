@@ -1,0 +1,58 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to roll back
+        required: true
+        type: choice
+        options:
+          - prod
+          - staging
+          - website-prod
+          - website-staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rollback-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    name: Roll back ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Ansible
+        run: |
+          pip install ansible-core==2.19.4
+          ansible-galaxy collection install community.docker
+
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Roll back
+        working-directory: deploy/ansible
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || 'olda' }}
+          DEPLOY_SSH_KEY: /home/runner/.ssh/id_ed25519
+        run: |
+          ansible-playbook -i inventory/hosts.yml playbooks/rollback.yml \
+            -e rollback_target='${{ inputs.target }}'

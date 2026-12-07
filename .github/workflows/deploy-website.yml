@@ -1,0 +1,95 @@
+name: Deploy CEPEM website
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      image_tag:
+        description: Immutable website image tag (sha-<commit>)
+        required: true
+        type: string
+      website_ref:
+        description: CEPEM-website git ref whose Compose files are deployed
+        required: false
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-website-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy website ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ inputs.environment == 'production' && 'production' || 'staging' }}
+    steps:
+      - name: Checkout CEPEM (Ansible playbooks)
+        uses: actions/checkout@v4
+
+      - name: Checkout CEPEM-website (Compose files)
+        uses: actions/checkout@v4
+        with:
+          repository: Olda-Hal/CEPEM-website
+          ref: ${{ inputs.website_ref }}
+          path: website-src
+          token: ${{ secrets.WEBSITE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Ansible
+        run: |
+          pip install ansible-core==2.19.4
+          ansible-galaxy collection install community.docker
+
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Validate the website image tag
+        run: |
+          if [[ ! '${{ inputs.image_tag }}' =~ ^sha-[0-9a-f]{40}$ ]]; then
+            echo "image_tag must look like sha-<40 hex chars>" >&2
+            exit 1
+          fi
+
+      - name: Deploy website via Ansible
+        working-directory: deploy/ansible
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || 'olda' }}
+          DEPLOY_SSH_KEY: /home/runner/.ssh/id_ed25519
+        run: |
+          ansible-playbook -i inventory/hosts.yml playbooks/deploy-website.yml \
+            -e website_target_env='${{ inputs.environment == 'production' && 'prod' || 'staging' }}' \
+            -e website_image_tag='${{ inputs.image_tag }}' \
+            -e website_src='${{ github.workspace }}/website-src' \
+            -e cepem_domain='${{ vars.PROD_DOMAIN }}' \
+            -e staging_domain='${{ vars.STAGING_DOMAIN }}' \
+            -e website_domain='${{ vars.PROD_WEB_DOMAIN }}' \
+            -e website_staging_domain='${{ vars.STAGING_WEB_DOMAIN }}'
+
+      - name: Public website smoke test
+        run: |
+          if [[ '${{ inputs.environment }}' == 'production' ]]; then
+            scripts/ci/public-smoke.sh "https://${{ vars.PROD_WEB_DOMAIN }}" '${{ inputs.image_tag }}' /api/clinics
+          else
+            scripts/ci/public-smoke.sh "https://${{ vars.STAGING_WEB_DOMAIN }}" '${{ inputs.image_tag }}' /api/clinics
+          fi

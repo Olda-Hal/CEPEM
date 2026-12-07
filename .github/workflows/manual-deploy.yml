@@ -1,0 +1,96 @@
+name: Manual deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Git branch to build and deploy
+        required: true
+        default: development
+        type: string
+      target:
+        description: Target environment
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: manual-deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build images from ${{ inputs.branch }}
+    uses: ./.github/workflows/build-images.yml
+    with:
+      ref: ${{ inputs.branch }}
+      publish_latest: false
+      vite_grafana_url: ${{ inputs.target == 'production' && vars.VITE_GRAFANA_URL || '' }}
+      vite_sentry_dsn: ${{ inputs.target == 'production' && secrets.VITE_SENTRY_DSN || '' }}
+    secrets: inherit
+
+  deploy:
+    name: Deploy ${{ inputs.target }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: ${{ inputs.target == 'production' && 'production' || 'staging' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Ansible
+        run: |
+          pip install ansible-core==2.19.4
+          ansible-galaxy collection install community.docker
+
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Validate the requested branch
+        run: |
+          git check-ref-format --branch '${{ inputs.branch }}'
+          if [[ '${{ inputs.target }}' == 'production' && '${{ inputs.branch }}' != 'main' ]]; then
+            echo "Production manual deploys are only allowed from main." >&2
+            exit 1
+          fi
+
+      - name: Deploy via Ansible
+        working-directory: deploy/ansible
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER || 'olda' }}
+          DEPLOY_SSH_KEY: /home/runner/.ssh/id_ed25519
+        run: |
+          ansible-playbook -i inventory/hosts.yml playbooks/deploy.yml \
+            -e target_env='${{ inputs.target == 'production' && 'prod' || 'staging' }}' \
+            -e image_tag='${{ needs.build.outputs.tag }}' \
+            -e cepem_domain='${{ vars.PROD_DOMAIN }}' \
+            -e staging_domain='${{ vars.STAGING_DOMAIN }}' \
+            -e website_domain='${{ vars.PROD_WEB_DOMAIN }}' \
+            -e website_staging_domain='${{ vars.STAGING_WEB_DOMAIN }}'
+
+      - name: Public smoke test
+        run: |
+          if [[ '${{ inputs.target }}' == 'production' ]]; then
+            scripts/ci/public-smoke.sh "https://${{ vars.PROD_DOMAIN }}" '${{ needs.build.outputs.tag }}'
+          else
+            scripts/ci/public-smoke.sh "https://${{ vars.STAGING_DOMAIN }}" '${{ needs.build.outputs.tag }}'
+          fi

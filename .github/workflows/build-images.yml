@@ -1,0 +1,139 @@
+name: Build and push images
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Git ref to build (SHA or branch)
+        required: true
+        type: string
+      publish_latest:
+        description: Also tag the images as :latest
+        required: false
+        type: boolean
+        default: false
+      vite_grafana_url:
+        description: Grafana URL baked into the frontend
+        required: false
+        type: string
+        default: ""
+      vite_sentry_dsn:
+        description: Sentry DSN baked into the frontend
+        required: false
+        type: string
+        default: ""
+    outputs:
+      tag:
+        description: Immutable image tag built from the commit
+        value: ${{ jobs.prepare.outputs.tag }}
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/olda-hal
+
+jobs:
+  prepare:
+    name: Resolve image tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Compute immutable tag
+        id: tag
+        run: echo "tag=sha-$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: healthcare-api
+            context: ./backend
+            dockerfile: ./backend/HealthcareAPI/Dockerfile
+          - name: database-api
+            context: ./backend
+            dockerfile: ./backend/DatabaseAPI/Dockerfile
+          - name: ai-service
+            context: ./backend/AIService
+            dockerfile: ./backend/AIService/Dockerfile
+          - name: frontend
+            context: .
+            dockerfile: ./frontend/Dockerfile
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/cepem-${{ matrix.name }}
+          tags: |
+            type=raw,value=${{ needs.prepare.outputs.tag }}
+            type=raw,value=latest,enable=${{ inputs.publish_latest }}
+
+      - name: Build and push backend image
+        if: matrix.name != 'frontend'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Build and push frontend image
+        if: matrix.name == 'frontend'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VITE_API_URL=
+            VITE_GRAFANA_URL=${{ inputs.vite_grafana_url }}
+            VITE_SENTRY_DSN=${{ inputs.vite_sentry_dsn }}
+            BUILD_NUMBER=${{ needs.prepare.outputs.tag }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.IMAGE_PREFIX }}/cepem-${{ matrix.name }}:${{ needs.prepare.outputs.tag }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH

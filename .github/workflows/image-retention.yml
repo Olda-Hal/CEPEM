@@ -1,0 +1,32 @@
+name: Image retention
+
+on:
+  schedule:
+    # Weekly, Sunday 03:17 UTC.
+    - cron: '17 3 * * 0'
+  workflow_dispatch:
+
+permissions:
+  packages: write
+
+jobs:
+  cleanup:
+    name: Delete old GHCR images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - cepem-healthcare-api
+          - cepem-database-api
+          - cepem-ai-service
+          - cepem-frontend
+    steps:
+      - name: Delete old versions of ${{ matrix.package }}
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ matrix.package }}
+          package-type: container
+          min-versions-to-keep: 20
+          delete-only-untagged-versions: false

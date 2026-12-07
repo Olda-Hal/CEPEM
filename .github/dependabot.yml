@@ -1,43 +1,69 @@
 version: 2
 updates:
   - package-ecosystem: nuget
-    directory: /
+    directory: /backend/DatabaseAPI
     schedule:
       interval: weekly
+      day: monday
     open-pull-requests-limit: 5
-
+  - package-ecosystem: nuget
+    directory: /backend/HealthcareAPI
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: nuget
+    directory: /backend/Shared
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: nuget
+    directory: /backend/DatabaseAPI.Tests
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: nuget
+    directory: /backend/HealthcareAPI.Tests
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
-
-  - package-ecosystem: github-actions
-    directory: /
+      day: tuesday
+    open-pull-requests-limit: 8
+  - package-ecosystem: pip
+    directory: /backend/AIService
     schedule:
       interval: weekly
+      day: wednesday
     open-pull-requests-limit: 5
-
-  - package-ecosystem: docker
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-
-  - package-ecosystem: docker
-    directory: /frontend
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-
-  - package-ecosystem: docker
-    directory: /backend/DatabaseAPI
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-
   - package-ecosystem: docker
     directory: /backend/HealthcareAPI
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+      day: thursday
+  - package-ecosystem: docker
+    directory: /backend/DatabaseAPI
+    schedule:
+      interval: weekly
+      day: thursday
+  - package-ecosystem: docker
+    directory: /backend/AIService
+    schedule:
+      interval: weekly
+      day: thursday
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: thursday
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: friday

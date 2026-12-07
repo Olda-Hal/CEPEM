@@ -1,0 +1,6 @@
+# Trivy ignores for the CEPEM CI image scan.
+#
+# Add a CVE only with a short reason and an expiry date, for example:
+# CVE-2024-00000  # no fix in the base image yet; expires 2026-03-01
+#
+# Do not add vendor-wide ignore rules here.
