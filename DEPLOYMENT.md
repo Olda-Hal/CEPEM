@@ -1,5 +1,14 @@
 # Production Deployment Guide
 
+> **The normal deploy path is now CI/CD.** Merges to `main` build tested images
+> in GitHub Actions, wait for approval in the `production` Environment, and
+> deploy to `/opt/cepem/prod` with Ansible. Staging follows `development` at
+> `/opt/cepem/staging`. See [docs/CI-CD.md](docs/CI-CD.md) for the full setup,
+> secrets, first migration, staging refresh and rollback.
+>
+> The manual steps below remain useful for the one-time server bootstrap and
+> for application configuration (SMTP, Grafana, backups, ClamAV, AI service).
+
 ## Prerequisites
 
 - Server with Ubuntu/Debian Linux
@@ -39,10 +48,13 @@ sudo apt install certbot python3-certbot-nginx -y
 ## Step 3: Configure Environment Variables
 
 ```bash
-cd /home/olda/programovani/CEPEM
+cd /opt/cepem/prod
 cp .env.example .env  # then fill in real values
 nano .env
 ```
+
+For staging, use `/opt/cepem/staging/.env` and start from
+`.env.staging.example` (see [docs/CI-CD.md](docs/CI-CD.md)).
 
 Update all values in `.env`:
 - `DOMAIN_NAME` - your actual domain
@@ -97,18 +109,26 @@ sudo systemctl start certbot.timer
 
 ## Step 6: Deploy Application
 
+Use the CI/CD pipeline: merge to `main`, approve the `production` deployment
+in GitHub Actions, and let Ansible pull the tested images from GHCR. The first
+migration from the legacy checkout to `/opt/cepem` is documented in
+[docs/CI-CD.md](docs/CI-CD.md).
+
+Manual fallback on the server (emergency only):
+
 ```bash
-# Navigate to project directory
-cd /home/olda/programovani/CEPEM
+cd /opt/cepem/prod
 
-# Pull latest changes
-git pull
+# Pull the immutable image tag written by the last approved deploy
+IMAGE_TAG=$(grep -E '^IMAGE_TAG=' .deploy.env | cut -d= -f2-)
+docker compose -p cepem-prod --env-file .env --env-file .deploy.env \
+  -f docker-compose.prod.yml pull
 
-# Build and start services
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -p cepem-prod --env-file .env --env-file .deploy.env \
+  -f docker-compose.prod.yml up -d --remove-orphans --wait
 
-# Check logs
-docker compose -f docker-compose.prod.yml logs -f
+docker compose -p cepem-prod --env-file .env --env-file .deploy.env \
+  -f docker-compose.prod.yml logs -f
 ```
 
 Note: Container ports are exposed only to localhost (127.0.0.1), not publicly. Nginx reverse proxy handles all external traffic.
@@ -169,14 +189,15 @@ used as a datasource. The repo's `nginx-reverse-proxy.conf` contains the
   `GRAFANA_ROOT_URL=https://${DOMAIN_NAME}/grafana/` and enables
   `GRAFANA_SERVE_FROM_SUB_PATH` plus secure cookies from it.
 - The frontend link is built by Vite. `VITE_GRAFANA_URL` is passed as a Docker
-  **build arg**; when it is empty the SPA uses the same-origin `/grafana`
-  path, so the link works on any hostname. After changing it, rebuild the
-  frontend (a runtime env change is not enough):
-  `docker compose -f docker-compose.prod.yml up -d --build frontend`.
+  **build arg** by CI; when it is empty the SPA uses the same-origin
+  `/grafana` path, so the link works on any hostname. After changing the
+  `VITE_GRAFANA_URL` repository variable, push to `main` (or run the manual
+  deploy workflow) so a new frontend image is built.
 - For an SSH tunnel instead of public hosting, set
   `GRAFANA_ROOT_URL=http://localhost:3001`,
   `GRAFANA_SERVE_FROM_SUB_PATH=false`, `GRAFANA_COOKIE_SECURE=false`, and
-  build the frontend with `VITE_GRAFANA_URL=http://localhost:3001`:
+  set the repository variable `VITE_GRAFANA_URL=http://localhost:3001` before
+  the next deploy:
   ```bash
   ssh -L 3001:127.0.0.1:3001 -L 9090:127.0.0.1:9090 user@your-server
   # then open http://localhost:3001
@@ -259,10 +280,10 @@ docker compose -f docker-compose.prod.yml logs -f [service-name]
 ```
 
 ### Update Application
-```bash
-git pull
-docker compose -f docker-compose.prod.yml up -d --build
-```
+Merge to `main` and approve the `production` deployment in GitHub Actions.
+For a manual rollback or deploy of a specific branch, use the **Rollback** or
+**Manual deploy** workflows in GitHub Actions (see
+[docs/CI-CD.md](docs/CI-CD.md)).
 
 ### Backup Database
 ```bash

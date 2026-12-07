@@ -30,5 +30,18 @@ backend/
 ├── HealthcareAPI/    # Main API service
 ├── DatabaseAPI/      # Database operations
 frontend/             # React application
+deploy/ansible/       # Ansible deployment, nginx and staging refresh
+docs/CI-CD.md         # CI/CD, staging and operations guide
 ```
+
+## CI/CD
+
+- `main` → production (GitHub Actions + manual approval)
+- `development` → staging (automatic)
+- Images are built and scanned in CI and pulled from GHCR
+- Staging is a weekly clone of the production database with development
+  migrations applied
+
+See [docs/CI-CD.md](docs/CI-CD.md) for secrets, first-time setup, staging
+refresh and rollback.
 
